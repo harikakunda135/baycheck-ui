@@ -84,7 +84,7 @@ describe('BayCheckApiService demo mode', () => {
   });
 
   it('allows a failed checklist item without a note when the template says it is optional', async () => {
-    const auth = { isDemoMode: () => true } as unknown as AuthService;
+    const auth = { isDemoMode: () => true, account: signal({ actorUserId: 'user-123' }) } as unknown as AuthService;
     const service = new BayCheckApiService({} as HttpClient, auth);
     const template = await firstValueFrom(service.createTemplate({
       name: 'Optional notes',
