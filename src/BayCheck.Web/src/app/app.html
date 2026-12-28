@@ -1,8 +1,7 @@
 <div class="app-shell" [class.authenticated]="authService.isAuthenticated()">
   <aside class="sidebar" *ngIf="authService.isAuthenticated()">
     <a class="brand" routerLink="/">
-      <span class="brand-mark"><app-icon name="sparkle"></app-icon></span>
-      <span>BayCheck</span>
+      <img class="brand-logo" src="baycheck-logo.svg" alt="BayCheck" width="168" height="42">
     </a>
 
     <nav class="primary-nav" aria-label="Primary navigation">
@@ -40,11 +39,12 @@
   <div class="workspace">
     <header class="topbar" [class.public]="!authService.isAuthenticated()">
       <a *ngIf="!authService.isAuthenticated()" class="brand public-brand" routerLink="/">
-        <span class="brand-mark"><app-icon name="sparkle"></app-icon></span>
-        <span>BayCheck</span>
+        <img class="brand-logo" src="baycheck-logo.svg" alt="BayCheck" width="168" height="42">
       </a>
       <div class="topbar-title" *ngIf="authService.isAuthenticated()">
-        <span class="mobile-brand">BayCheck</span>
+        <a class="mobile-brand" routerLink="/">
+          <img class="brand-logo" src="baycheck-logo.svg" alt="BayCheck" width="168" height="42">
+        </a>
         <span class="workspace-name">Service bay safety</span>
       </div>
       <div class="topbar-actions">

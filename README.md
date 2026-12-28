@@ -64,19 +64,41 @@ The production output is `dist\baycheck-web\browser`.
 
 ## Deployment
 
-The Azure pipeline builds and deploys a Free-tier Static Web App. Before deploy,
-it writes `baycheck-config.js` using:
+The Azure pipeline manages a Free-tier Static Web App. Before deployment, it
+writes `baycheck-config.js` using:
 
 - `azureTenantId`
 - `apiApplicationId`
 - `spaClientId`
-- the BayCheck API host selected by the branch
+- the BayCheck API host for `TF_ENV`
 
 Additional pipeline variables:
 
 - `azureSubscriptionId`, `TF_PREFIX`, `TF_ENV`
 - `TF_STATE_STORAGE_ACCOUNT`
-- `AZURE_SERVICE_CONNECTION` or the configured service connection
+- `AZURE_SERVICE_CONNECTION`
+
+Pushes to `main` only build and test. To use Azure, manually run this pipeline on
+`main` and select `operation`:
+
+- `plan`: build and show a Terraform plan without applying it.
+- `deploy`: build, plan and apply, then deploy the UI. Review a separate `plan`
+  run first; `deploy` creates and applies a new plan. Deletions and replacements
+  are rejected.
+- `destroy`: enter `DESTROY-BAYCHECK-UI` in `destroyConfirmation` to remove the
+  BayCheck Static Web App. This does not delete the API or database; run the API
+  teardown separately.
+
+The existing shared resource group and Terraform state backend must already
+exist. Destroy checks the UI state and resource ID and retains shared resources
+and its state blob. Those resources may still incur charges, and separately
+created resources require separate cleanup. Only authorized users should be
+able to queue runs and use the service connection; confirmation text is not an
+access-control boundary. These Azure operations have not yet been verified by a
+cloud deployment or teardown.
+
+After deployment, add the UI's actual origin to the API `ALLOWED_ORIGINS`
+variable and redeploy the API. Add the UI URL to the SPA's Entra redirect URIs.
 
 The UI controls presentation only. The API remains responsible for role,
 organization, store-membership, and workflow enforcement.

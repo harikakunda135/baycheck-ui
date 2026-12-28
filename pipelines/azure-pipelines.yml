@@ -2,53 +2,61 @@ trigger:
   branches:
     include:
       - main
-      - demo/*
+
+parameters:
+  - name: operation
+    displayName: 'Operation (deploy and destroy change Azure resources)'
+    type: string
+    default: build
+    values:
+      - build
+      - plan
+      - deploy
+      - destroy
+  - name: destroyConfirmation
+    displayName: 'For destroy, type DESTROY-BAYCHECK-UI'
+    type: string
+    default: 'NOT_CONFIRMED'
 
 variables:
   - group: baycheck-demo
-  - name: appPrefix
-    value: 'baycheck'
 
 stages:
   - stage: Build
+    condition: ne('${{ parameters.operation }}', 'destroy')
     jobs:
       - job: BuildAndTest
-        pool:
-          vmImage: ubuntu-latest
+        pool: { vmImage: 'ubuntu-latest' }
         steps:
           - task: UseNode@1
             inputs:
               version: '24.15.0'
             displayName: 'Use Node.js'
-
           - script: npm ci
             workingDirectory: src/BayCheck.Web
             displayName: 'Install dependencies'
-
           - script: npm test -- --watch=false
             workingDirectory: src/BayCheck.Web
             displayName: 'Run tests'
-
           - script: npm run build
             workingDirectory: src/BayCheck.Web
             displayName: 'Build UI'
-
           - publish: src/BayCheck.Web/dist/baycheck-web/browser
             artifact: ui
             displayName: 'Publish browser artifact'
 
-  - stage: Deploy
+  - stage: InfrastructureAndDeploy
+    displayName: 'Plan, deploy, or destroy UI'
     dependsOn: Build
-    condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'))
+    condition: and(eq(variables['Build.Reason'], 'Manual'), eq(variables['Build.SourceBranch'], 'refs/heads/main'), or(and(eq('${{ parameters.operation }}', 'destroy'), eq(dependencies.Build.result, 'Skipped')), and(in('${{ parameters.operation }}', 'plan', 'deploy'), in(dependencies.Build.result, 'Succeeded', 'SucceededWithIssues'))))
     jobs:
-      - job: ProvisionAndDeploy
-        pool:
-          vmImage: ubuntu-latest
+      - job: TerraformAndDeploy
+        pool: { vmImage: 'ubuntu-latest' }
         steps:
           - checkout: self
-          - download: current
-            artifact: ui
-
+          - ${{ if eq(parameters.operation, 'deploy') }}:
+              - download: current
+                artifact: ui
           - bash: |
               set -euo pipefail
               version="1.9.8"
@@ -62,9 +70,8 @@ stages:
               unzip -o "$archive" -d "$tool_dir"
               echo "##vso[task.prependpath]$tool_dir"
             displayName: 'Install Terraform'
-
           - task: AzureCLI@2
-            displayName: 'Provision UI and obtain deployment token'
+            displayName: 'Plan and optionally apply UI infrastructure'
             inputs:
               azureSubscription: '$(AZURE_SERVICE_CONNECTION)'
               addSpnToEnvironment: true
@@ -72,93 +79,125 @@ stages:
               scriptLocation: inlineScript
               inlineScript: |
                 set -euo pipefail
-                : "${servicePrincipalId:?Missing workload identity client ID}"
-                : "${tenantId:?Missing workload identity tenant}"
-                : "${idToken:?Missing workload identity token}"
-                if [[ ! "$TF_STATE_STORAGE_ACCOUNT" =~ ^[a-z0-9]{3,24}$ ]]; then
-                  echo "Set TF_STATE_STORAGE_ACCOUNT to the existing Terraform state storage account name." >&2
+                if [[ "$OPERATION" == "destroy" && "$DESTROY_CONFIRMATION" != "DESTROY-BAYCHECK-UI" ]]; then
+                  echo "Destroy requires confirmation DESTROY-BAYCHECK-UI." >&2
+                  exit 1
+                fi
+                for name in TF_PREFIX TF_ENV TF_STATE_STORAGE_ACCOUNT AZURE_SUBSCRIPTION_ID AZURE_TENANT_ID servicePrincipalId tenantId idToken; do
+                  if [[ -z "${!name:-}" || "${!name}" == '$('* ]]; then
+                    echo "Missing required value: $name" >&2
+                    exit 1
+                  fi
+                done
+                if [[ ! "$TF_PREFIX" =~ ^[a-z0-9]+$ || ! "$TF_ENV" =~ ^[a-z0-9]+$ || ! "$TF_STATE_STORAGE_ACCOUNT" =~ ^[a-z0-9]{3,24}$ ]]; then
+                  echo "Invalid shared resource naming variables." >&2
                   exit 1
                 fi
                 subscription="$(az account show --query id --output tsv)"
-                if [[ "$subscription" != "$AZURE_SUBSCRIPTION_ID" ||
-                      "$tenantId" != "$AZURE_TENANT_ID" ]]; then
-                  echo "Service connection is not using the expected subscription and tenant." >&2
+                if [[ "$subscription" != "$AZURE_SUBSCRIPTION_ID" || "$tenantId" != "$AZURE_TENANT_ID" ]]; then
+                  echo "Service connection has an unexpected subscription or tenant." >&2
                   exit 1
                 fi
-                case "$BUILD_SOURCEBRANCH" in
-                  refs/heads/main) target="$TF_ENV" ;;
-                  refs/heads/demo/*) target="interview" ;;
-                  *) echo "Unsupported deployment branch: $BUILD_SOURCEBRANCH" >&2; exit 1 ;;
-                esac
-
-                export ARM_CLIENT_ID="$servicePrincipalId"
-                export ARM_OIDC_TOKEN="$idToken"
-                export ARM_TENANT_ID="$tenantId"
-                export ARM_SUBSCRIPTION_ID="$subscription"
-                export ARM_USE_OIDC=true
+                export ARM_CLIENT_ID="$servicePrincipalId" ARM_OIDC_TOKEN="$idToken"
+                export ARM_TENANT_ID="$tenantId" ARM_SUBSCRIPTION_ID="$subscription" ARM_USE_OIDC=true
                 state_rg="rg-${TF_PREFIX}-tfstate-${TF_ENV}"
                 app_rg="rg-${TF_PREFIX}-${TF_ENV}"
-                app_name="stapp-${BAYCHECK_APP_PREFIX}-ui-${target}"
-                export ARM_ACCESS_KEY="$(az storage account keys list \
-                  --resource-group "$state_rg" --account-name "$TF_STATE_STORAGE_ACCOUNT" \
-                  --query '[0].value' --output tsv)"
+                app_name="stapp-baycheck-ui-${TF_ENV}"
+                state_key="baycheck-ui-${TF_ENV}.tfstate"
+                export ARM_ACCESS_KEY="$(az storage account keys list --resource-group "$state_rg" \
+                  --account-name "$TF_STATE_STORAGE_ACCOUNT" --query '[0].value' --output tsv)"
                 : "${ARM_ACCESS_KEY:?Unable to obtain Terraform state storage key}"
-
+                if [[ "$OPERATION" == "destroy" ]]; then
+                  state_exists="$(az storage blob exists --account-name "$TF_STATE_STORAGE_ACCOUNT" \
+                    --account-key "$ARM_ACCESS_KEY" --container-name tfstate --name "$state_key" --query exists --output tsv)"
+                  if [[ "$state_exists" != "true" ]]; then
+                    echo "BayCheck UI state not found; refusing teardown." >&2
+                    exit 1
+                  fi
+                fi
                 cd infra
-                rm -rf -- .terraform
                 terraform init -input=false -lockfile=readonly \
                   -backend-config="resource_group_name=${state_rg}" \
                   -backend-config="storage_account_name=${TF_STATE_STORAGE_ACCOUNT}" \
-                  -backend-config="container_name=tfstate" \
-                  -backend-config="key=baycheck-ui-${target}.tfstate"
+                  -backend-config="container_name=tfstate" -backend-config="key=${state_key}"
                 terraform validate
-                terraform plan -input=false -out="${AGENT_TEMPDIRECTORY}/ui.tfplan" \
-                  -var="resource_group_name=${app_rg}" -var="app_name=${app_name}"
-                deletions="$(terraform show -json "${AGENT_TEMPDIRECTORY}/ui.tfplan" |
-                  jq -er '[.resource_changes[]?.change.actions[] | select(. == "delete")] | length')"
-                if [[ "$deletions" -gt 0 ]]; then
-                  echo "Plan contains a deletion or replacement; review it manually instead of applying." >&2
+                state_json="${AGENT_TEMPDIRECTORY}/ui-state.json"
+                terraform show -json > "$state_json"
+                if ! jq -e --arg sub "$subscription" --arg rg "$app_rg" --arg app "$app_name" '
+                  [.values.root_module | recurse(.child_modules[]?) | .resources[]? | select(.mode == "managed")] as $resources |
+                  all($resources[];
+                    .address == "azurerm_static_web_app.ui" and .values.name == $app and
+                    (.values.resource_group_name | ascii_downcase) == ($rg | ascii_downcase) and
+                    (.values.id | ascii_downcase) == ("/subscriptions/\($sub)/resourcegroups/\($rg)/providers/microsoft.web/staticsites/\($app)" | ascii_downcase))' "$state_json" > /dev/null; then
+                  echo "State contains unexpected managed resources or Azure IDs; refusing to proceed." >&2
                   exit 1
                 fi
-                terraform apply -input=false -auto-approve "${AGENT_TEMPDIRECTORY}/ui.tfplan"
-
-                token="$(az staticwebapp secrets list --name "$app_name" --resource-group "$app_rg" \
-                  --query 'properties.apiKey' --output tsv)"
-                : "${token:?Unable to obtain Static Web App deployment token}"
-                echo "##vso[task.setvariable variable=staticWebAppToken;issecret=true]${token}"
-                echo "##vso[task.setvariable variable=baycheckApiUrl]https://app-${BAYCHECK_APP_PREFIX}-api-${target}.azurewebsites.net"
-                echo "Static Web App: https://$(az staticwebapp show --name "$app_name" --resource-group "$app_rg" --query defaultHostname --output tsv)"
+                if [[ "$OPERATION" == "destroy" ]] && ! jq -e \
+                  '[.values.root_module | recurse(.child_modules[]?) | .resources[]? | select(.mode == "managed")] | length > 0' "$state_json" > /dev/null; then
+                  echo "No managed UI resources in the selected state; nothing was destroyed." >&2
+                  exit 1
+                fi
+                plan_args=()
+                if [[ "$OPERATION" == "destroy" ]]; then plan_args+=(-destroy); fi
+                terraform plan -input=false "${plan_args[@]}" -out="${AGENT_TEMPDIRECTORY}/ui.tfplan" \
+                  -var="resource_group_name=${app_rg}" -var="app_name=${app_name}"
+                if [[ "$OPERATION" != "destroy" ]] && ! terraform show -json "${AGENT_TEMPDIRECTORY}/ui.tfplan" | \
+                  jq -e 'all(.resource_changes[]?; .mode != "managed" or
+                    (.address == "azurerm_static_web_app.ui" and (.change.actions | index("delete") | not)))' > /dev/null; then
+                  echo "Plan contains unexpected managed resources, deletions, or replacements." >&2
+                  exit 1
+                fi
+                if [[ "$OPERATION" == "destroy" ]] && ! terraform show -json "${AGENT_TEMPDIRECTORY}/ui.tfplan" | \
+                  jq -e --arg sub "$subscription" --arg rg "$app_rg" --arg app "$app_name" '
+                    [.resource_changes[]? | select(.mode == "managed" and (.change.actions | index("delete")))] as $deleted |
+                    ($deleted | length > 0) and all($deleted[];
+                      .change.actions == ["delete"] and .address == "azurerm_static_web_app.ui" and
+                      (.change.before.id | ascii_downcase) == ("/subscriptions/\($sub)/resourcegroups/\($rg)/providers/microsoft.web/staticsites/\($app)" | ascii_downcase))' > /dev/null; then
+                  echo "Destroy plan has no deletions or targets unexpected resources." >&2
+                  exit 1
+                fi
+                if [[ "$OPERATION" != "plan" ]]; then
+                  terraform apply -input=false -auto-approve "${AGENT_TEMPDIRECTORY}/ui.tfplan"
+                fi
+                if [[ "$OPERATION" == "deploy" ]]; then
+                  token="$(az staticwebapp secrets list --name "$app_name" --resource-group "$app_rg" \
+                    --query 'properties.apiKey' --output tsv)"
+                  : "${token:?Unable to obtain Static Web App deployment token}"
+                  echo "##vso[task.setvariable variable=staticWebAppToken;issecret=true]${token}"
+                  echo "##vso[task.setvariable variable=baycheckApiUrl]https://app-baycheck-api-${TF_ENV}.azurewebsites.net"
+                  echo "Static Web App: https://$(az staticwebapp show --name "$app_name" --resource-group "$app_rg" --query defaultHostname --output tsv)"
+                fi
             env:
+              OPERATION: ${{ parameters.operation }}
+              DESTROY_CONFIRMATION: ${{ parameters.destroyConfirmation }}
               TF_PREFIX: $(TF_PREFIX)
               TF_ENV: $(TF_ENV)
               TF_STATE_STORAGE_ACCOUNT: $(TF_STATE_STORAGE_ACCOUNT)
-              BAYCHECK_APP_PREFIX: $(appPrefix)
               AZURE_SUBSCRIPTION_ID: $(azureSubscriptionId)
               AZURE_TENANT_ID: $(azureTenantId)
-
-          - bash: |
-              cat > "$(Pipeline.Workspace)/ui/baycheck-config.js" <<EOF
-              window.__BAYCHECK_CONFIG__ = {
-                apiBaseUrl: "${BAYCHECK_API_URL}",
-                apiApplicationId: "${BAYCHECK_API_APPLICATION_ID}",
-                tenantId: "${BAYCHECK_TENANT_ID}",
-                spaClientId: "${BAYCHECK_SPA_CLIENT_ID}"
-              };
-              EOF
-            displayName: 'Write BayCheck runtime configuration'
-            env:
-              BAYCHECK_API_URL: $(baycheckApiUrl)
-              BAYCHECK_API_APPLICATION_ID: $(apiApplicationId)
-              BAYCHECK_TENANT_ID: $(azureTenantId)
-              BAYCHECK_SPA_CLIENT_ID: $(spaClientId)
-
-          - task: AzureStaticWebApp@0
-            displayName: 'Deploy browser artifact'
-            inputs:
-              workingDirectory: '$(Pipeline.Workspace)/ui'
-              app_location: '.'
-              output_location: ''
-              skip_app_build: true
-              skip_api_build: true
-              production_branch: '$(Build.SourceBranchName)'
-              azure_static_web_apps_api_token: $(staticWebAppToken)
+          - ${{ if eq(parameters.operation, 'deploy') }}:
+              - bash: |
+                  cat > "$(Pipeline.Workspace)/ui/baycheck-config.js" <<EOF
+                  window.__BAYCHECK_CONFIG__ = {
+                    apiBaseUrl: "${BAYCHECK_API_URL}",
+                    apiApplicationId: "${BAYCHECK_API_APPLICATION_ID}",
+                    tenantId: "${BAYCHECK_TENANT_ID}",
+                    spaClientId: "${BAYCHECK_SPA_CLIENT_ID}"
+                  };
+                  EOF
+                displayName: 'Write BayCheck runtime configuration'
+                env:
+                  BAYCHECK_API_URL: $(baycheckApiUrl)
+                  BAYCHECK_API_APPLICATION_ID: $(apiApplicationId)
+                  BAYCHECK_TENANT_ID: $(azureTenantId)
+                  BAYCHECK_SPA_CLIENT_ID: $(spaClientId)
+              - task: AzureStaticWebApp@0
+                displayName: 'Deploy browser artifact'
+                inputs:
+                  workingDirectory: '$(Pipeline.Workspace)/ui'
+                  app_location: '.'
+                  output_location: ''
+                  skip_app_build: true
+                  skip_api_build: true
+                  production_branch: '$(Build.SourceBranchName)'
+                  azure_static_web_apps_api_token: $(staticWebAppToken)

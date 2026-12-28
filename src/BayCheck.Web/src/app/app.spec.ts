@@ -37,12 +37,25 @@ describe('App', () => {
     expect(app).toBeTruthy();
   });
 
-  it('should render the application brand', async () => {
+  it('renders the BayCheck logo on the public page', async () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
     await fixture.whenStable();
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('.public-brand')?.textContent).toContain('BayCheck');
+    const logo = compiled.querySelector('.public-brand img');
+    expect(logo?.getAttribute('src')).toBe('baycheck-logo.svg');
+    expect(logo?.getAttribute('alt')).toBe('BayCheck');
+  });
+
+  it('renders the BayCheck logo in the signed-in desktop and mobile navigation', () => {
+    authServiceMock.isAuthenticated.set(true);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+    for (const selector of ['.sidebar .brand img', '.mobile-brand img']) {
+      expect(compiled.querySelector(selector)?.getAttribute('src')).toBe('baycheck-logo.svg');
+      expect(compiled.querySelector(selector)?.getAttribute('alt')).toBe('BayCheck');
+    }
   });
 
   it('offers Microsoft sign-in and demo mode', () => {
