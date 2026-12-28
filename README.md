@@ -3,9 +3,6 @@
 BayCheck is an Angular 22 application for completing safety inspections and
 tracking corrective actions through independent verification.
 
-[Interview prep](INTERVIEW_PREP.md) summarizes the UI architecture, demo flow,
-and technical tradeoffs for walkthroughs.
-
 ## Features
 
 - Store dashboard with open, high-severity, and overdue summaries
