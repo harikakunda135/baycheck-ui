@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Observable, delay, of, throwError } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import {
@@ -115,6 +115,12 @@ export class BayCheckApiService {
 
   createTemplate(request: CreateTemplateRequest): Observable<TemplateResponse> {
     if (this.authService.isDemoMode()) {
+      if (request.items.some(item => item.requiresFailureEvidence)) {
+        return throwError(() => ({
+          status: 400,
+          message: 'File-evidence requirements are not supported yet.'
+        }));
+      }
       if (this.demoTemplates.some(template => template.name.toLowerCase() === request.name.toLowerCase())) {
         return throwError(() => ({ status: 409, message: 'A template with this name already exists.' }));
       }
@@ -152,7 +158,8 @@ export class BayCheckApiService {
         || request.items.some(item => item.displayOrder <= 0 || !item.question.trim()
           || item.question.trim().length > 500 || (item.instructions?.trim().length ?? 0) > 2000
           || ![ResponseType.PassFail, ResponseType.PassFailNotApplicable].includes(item.responseType)
-          || ![Severity.Low, Severity.Medium, Severity.High].includes(item.defaultSeverity))
+          || ![Severity.Low, Severity.Medium, Severity.High].includes(item.defaultSeverity)
+          || item.requiresFailureEvidence)
         || (request.name !== undefined && (!request.name.trim() || request.name.trim().length > 200
           || (request.description?.trim().length ?? 0) > 1000))) {
         return throwError(() => ({ status: 400, message: 'Enter valid template details and checklist items.' }));
@@ -249,6 +256,7 @@ export class BayCheckApiService {
           templateItemId: item.id,
           question: item.question,
           responseType: item.responseType,
+          requiresFailureNote: item.requiresFailureNote,
           severity: item.defaultSeverity,
           displayOrder: item.displayOrder,
           passed: null,
@@ -314,7 +322,8 @@ export class BayCheckApiService {
       if (inspection.answers.some(answer => !answer.notApplicable && answer.passed === null)) {
         return throwError(() => ({ status: 400, message: 'Answer every checklist item before submitting.' }));
       }
-      if (inspection.answers.some(answer => answer.passed === false && !answer.note?.trim())) {
+      if (inspection.answers.some(answer =>
+        answer.passed === false && answer.requiresFailureNote !== false && !answer.note?.trim())) {
         return throwError(() => ({ status: 400, message: 'Add a note for every failed item.' }));
       }
       if (inspection.status === InspectionStatus.Submitted) {
@@ -551,16 +560,26 @@ export class BayCheckApiService {
       .pipe(catchError(error => this.handleError(error)));
   }
 
-  private handleError(error: ApiErrorResponse & { status?: number; headers?: { get(name: string): string | null } }) {
+  private handleError(error: HttpErrorResponse) {
     const messages: Record<number, string> = {
       401: 'Sign in to continue.',
       403: 'You do not have access to this record or action.',
       404: 'The requested record was not found.',
       409: 'The record changed or the requested transition is not allowed.'
     };
+    const body = error.error && typeof error.error === 'object'
+      ? error.error as ApiErrorResponse
+      : {};
+    const validationMessage = body.errors
+      ? Object.values(body.errors).flat().find(message => typeof message === 'string')
+      : undefined;
+    const fallbackMessage = error.message.startsWith('Http failure response')
+      ? messages[error.status] || 'Could not complete the request.'
+      : error.message;
     return throwError(() => ({
-      ...error,
-      message: error.message || error.detail || messages[error.status ?? 0] || 'Could not complete the request.'
+      ...body,
+      status: error.status,
+      message: validationMessage || body.detail || body.message || body.title || fallbackMessage
     }));
   }
 
@@ -576,12 +595,12 @@ export class BayCheckApiService {
 
   private createDemoTemplates(): TemplateResponse[] {
     const items = [
-      ['Eyewash station is accessible and unobstructed', Severity.High, true],
-      ['Fire extinguisher inspection tag is current', Severity.High, false],
-      ['Vehicle lift inspection is current', Severity.High, true],
-      ['Used oil and fluid containers are labeled and closed', Severity.Medium, true],
-      ['Walkways are free of spills, cords, and obstructions', Severity.Medium, false],
-      ['Emergency contacts and exits are clearly visible', Severity.Low, false]
+      ['Eyewash station is accessible and unobstructed', Severity.High],
+      ['Fire extinguisher inspection tag is current', Severity.High],
+      ['Vehicle lift inspection is current', Severity.High],
+      ['Used oil and fluid containers are labeled and closed', Severity.Medium],
+      ['Walkways are free of spills, cords, and obstructions', Severity.Medium],
+      ['Emergency contacts and exits are clearly visible', Severity.Low]
     ] as const;
     return [{
       id: 'template-service-bay',
@@ -594,7 +613,7 @@ export class BayCheckApiService {
         status: TemplateVersionStatus.Published,
         publishedAt: new Date(Date.now() - 30 * 86400000).toISOString(),
         rowVersion: 'demo-version-1',
-        items: items.map(([question, severity, requiresEvidence], index) => ({
+        items: items.map(([question, severity], index) => ({
           id: `item-${index + 1}`,
           displayOrder: index + 1,
           question,
@@ -602,7 +621,7 @@ export class BayCheckApiService {
           responseType: ResponseType.PassFailNotApplicable,
           defaultSeverity: severity,
           requiresFailureNote: true,
-          requiresFailureEvidence: requiresEvidence
+          requiresFailureEvidence: false
         }))
       }]
     }];
@@ -624,6 +643,7 @@ export class BayCheckApiService {
         templateItemId: item.id,
         question: item.question,
         responseType: item.responseType,
+        requiresFailureNote: item.requiresFailureNote,
         severity: item.defaultSeverity,
         displayOrder: item.displayOrder,
         passed: index === 0 ? false : true,
@@ -644,6 +664,7 @@ export class BayCheckApiService {
         templateItemId: item.id,
         question: item.question,
         responseType: item.responseType,
+        requiresFailureNote: item.requiresFailureNote,
         severity: item.defaultSeverity,
         displayOrder: item.displayOrder,
         passed: index < 2 ? true : null,

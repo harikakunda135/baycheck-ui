@@ -64,7 +64,11 @@
           </div>
 
           <label class="note-field" *ngIf="answer.passed === false">
-            <span>Failure note <b aria-hidden="true">*</b></span>
+            <span>
+              Failure note
+              <b *ngIf="answer.requiresFailureNote !== false" aria-hidden="true">*</b>
+              <small *ngIf="answer.requiresFailureNote === false">(optional)</small>
+            </span>
             <textarea
               rows="3"
               [(ngModel)]="answer.note"

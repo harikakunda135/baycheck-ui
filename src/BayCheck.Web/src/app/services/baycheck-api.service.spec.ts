@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
-import { firstValueFrom, of } from 'rxjs';
-import { HttpClient } from '@angular/common/http';
+import { firstValueFrom, of, throwError } from 'rxjs';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { BayCheckApiService } from './baycheck-api.service';
 import { AuthService } from './auth.service';
 import { CorrectiveActionStatus, InspectionStatus, ResponseType, Severity, TemplateVersionStatus } from '../core/models';
@@ -81,6 +81,56 @@ describe('BayCheckApiService demo mode', () => {
 
     await expect(firstValueFrom(service.verifyAction(fixed.id, fixed.rowVersion)))
       .rejects.toMatchObject({ status: 403 });
+  });
+
+  it('allows a failed checklist item without a note when the template says it is optional', async () => {
+    const auth = { isDemoMode: () => true } as unknown as AuthService;
+    const service = new BayCheckApiService({} as HttpClient, auth);
+    const template = await firstValueFrom(service.createTemplate({
+      name: 'Optional notes',
+      description: null,
+      items: [{
+        displayOrder: 1,
+        question: 'Is the bay clear?',
+        instructions: null,
+        responseType: ResponseType.PassFail,
+        defaultSeverity: Severity.Medium,
+        requiresFailureNote: false,
+        requiresFailureEvidence: false
+      }]
+    }));
+    const draft = template.versions[0];
+    await firstValueFrom(service.publishTemplateVersion(template.id, draft.id, draft.rowVersion));
+    const inspection = await firstValueFrom(service.createInspection('store-north', draft.id));
+    const saved = await firstValueFrom(service.saveInspectionAnswers(inspection.id, [{
+      templateItemId: inspection.answers[0].templateItemId,
+      passed: false,
+      notApplicable: false,
+      note: null
+    }]));
+
+    const submitted = await firstValueFrom(service.submitInspection(saved.id, saved.rowVersion));
+
+    expect(submitted.status).toBe(InspectionStatus.Submitted);
+  });
+
+  it('rejects file-evidence requirements that the demo cannot collect', async () => {
+    const auth = { isDemoMode: () => true } as unknown as AuthService;
+    const service = new BayCheckApiService({} as HttpClient, auth);
+
+    await expect(firstValueFrom(service.createTemplate({
+      name: 'Evidence checklist',
+      description: null,
+      items: [{
+        displayOrder: 1,
+        question: 'Is the bay clear?',
+        instructions: null,
+        responseType: ResponseType.PassFail,
+        defaultSeverity: Severity.Medium,
+        requiresFailureNote: true,
+        requiresFailureEvidence: true
+      }]
+    }))).rejects.toMatchObject({ status: 400 });
   });
 
   it('creates a draft template that becomes available for inspections after publishing', async () => {
@@ -173,6 +223,26 @@ describe('BayCheckApiService demo mode', () => {
 });
 
 describe('BayCheckApiService live administration', () => {
+  it('surfaces API problem details instead of the generic HTTP status message', async () => {
+    const http = {
+      get: vi.fn(() => throwError(() => new HttpErrorResponse({
+        error: {
+          title: 'Failure evidence is not supported',
+          detail: 'Choose a checklist version that does not require file evidence.'
+        },
+        status: 409,
+        statusText: 'Conflict'
+      })))
+    };
+    const auth = { isDemoMode: () => false } as unknown as AuthService;
+    const service = new BayCheckApiService(http as unknown as HttpClient, auth);
+
+    await expect(firstValueFrom(service.getMe())).rejects.toMatchObject({
+      status: 409,
+      message: 'Choose a checklist version that does not require file evidence.'
+    });
+  });
+
   it('uses the store-scoped member endpoint and template create/publish contracts', async () => {
     const http = {
       get: vi.fn(() => of([])),

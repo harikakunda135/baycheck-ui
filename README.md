@@ -3,6 +3,9 @@
 BayCheck is an Angular 22 application for completing safety inspections and
 tracking corrective actions through independent verification.
 
+[Interview prep](INTERVIEW_PREP.md) summarizes the UI architecture, demo flow,
+and technical tradeoffs for walkthroughs.
+
 ## Features
 
 - Store dashboard with open, high-severity, and overdue summaries
@@ -48,10 +51,10 @@ window.__BAYCHECK_CONFIG__ = {
 Register `http://localhost:4200` or the deployed Static Web App origin as the
 SPA redirect URI. Never place secrets or access tokens in this file.
 
-The API app registration and SPA can temporarily reuse the existing WorkLedger
-Entra registrations during development. Before a public demo, use dedicated
-BayCheck registrations and configure the variable group accordingly so app
-consent, roles, audiences, and redirects are clearly BayCheck-specific.
+BayCheck uses separate Entra registrations for its API and SPA. Before a public
+demo or production deployment, verify the configured tenant, API audience and
+scope, app-role assignments, consent, and SPA redirect URIs match those
+registrations and the deployed origins.
 
 ## Verify
 

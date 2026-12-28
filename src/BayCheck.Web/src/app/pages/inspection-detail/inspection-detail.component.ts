@@ -88,7 +88,10 @@ export class InspectionDetailComponent implements OnInit {
       return;
     }
     const missingFailureNote = this.inspection.answers.find(answer =>
-      submitAfterSave && answer.passed === false && !answer.note?.trim());
+      submitAfterSave
+      && answer.passed === false
+      && answer.requiresFailureNote !== false
+      && !answer.note?.trim());
     if (missingFailureNote) {
       this.actionError = `Add a failure note for “${missingFailureNote.question}”.`;
       return;

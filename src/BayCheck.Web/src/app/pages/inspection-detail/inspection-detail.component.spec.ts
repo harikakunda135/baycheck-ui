@@ -18,15 +18,19 @@ describe('InspectionDetailComponent', () => {
       status: InspectionStatus.Draft, startedAt: '2027-01-01', rowVersion: 'token',
       answers: [
         { id: 'a', templateItemId: 'a', question: 'Required?', responseType: ResponseType.PassFail,
-          severity: Severity.High, displayOrder: 1, passed: null, notApplicable: false },
+          requiresFailureNote: true, severity: Severity.High, displayOrder: 1, passed: false,
+          notApplicable: false, note: null },
         { id: 'b', templateItemId: 'b', question: 'Optional?', responseType: ResponseType.PassFailNotApplicable,
-          severity: Severity.High, displayOrder: 2, passed: null, notApplicable: false }
+          requiresFailureNote: false, severity: Severity.High, displayOrder: 2, passed: false,
+          notApplicable: false, note: null }
       ]
     };
     fixture.detectChanges();
     const items = (fixture.nativeElement as HTMLElement).querySelectorAll('.check-item');
     expect(items[0].textContent).not.toContain('N/A');
     expect(items[1].textContent).toContain('N/A');
+    expect(items[0].textContent).toContain('*');
+    expect(items[1].textContent).toContain('(optional)');
     component.setResult(component.inspection.answers[0], 'na');
     expect(component.inspection.answers[0].notApplicable).toBe(false);
   });

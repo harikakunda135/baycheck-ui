@@ -109,6 +109,7 @@ export interface InspectionAnswerResponse {
   templateItemId: string;
   question: string;
   responseType: ResponseType | number;
+  requiresFailureNote: boolean;
   severity: Severity | number;
   displayOrder: number;
   passed?: boolean | null;
@@ -183,6 +184,8 @@ export interface ApiErrorResponse {
   status?: number;
   message?: string;
   detail?: string;
+  title?: string;
+  errors?: Record<string, string[]>;
   error?: string;
 }
 
