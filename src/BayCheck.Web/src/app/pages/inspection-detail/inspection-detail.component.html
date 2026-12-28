@@ -1,0 +1,124 @@
+<div class="page">
+  <a class="back-link" routerLink="/inspections">← Back to inspections</a>
+
+  <div *ngIf="loading" class="state-card" role="status">Loading checklist...</div>
+  <div *ngIf="error" class="state-card error" role="alert">{{ error }}</div>
+
+  <ng-container *ngIf="inspection && !loading">
+    <section class="page-heading">
+      <div>
+        <p class="eyebrow">Service Bay Safety Walk</p>
+        <h1>{{ inspection.status === InspectionStatus.Draft ? 'Inspection in progress' : 'Inspection submitted' }}</h1>
+        <p>{{ completedCount() }} of {{ inspection.answers.length }} items answered</p>
+      </div>
+      <span class="status-pill" [class.submitted]="inspection.status === InspectionStatus.Submitted">
+        {{ inspection.status === InspectionStatus.Submitted ? 'Submitted' : 'Draft' }}
+      </span>
+    </section>
+
+    <div class="inspection-layout">
+      <section class="checklist">
+        <article
+          *ngFor="let answer of inspection.answers"
+          class="check-item"
+          [class.failed]="answer.passed === false">
+          <div class="question-row">
+            <span class="item-number">{{ answer.displayOrder }}</span>
+            <div>
+              <div class="question-meta">
+                <span
+                  class="severity-badge"
+                  [class]="'severity-' + severityLabel(answer.severity).toLowerCase()">
+                  {{ severityLabel(answer.severity) }}
+                </span>
+                <span>Pass/fail</span>
+              </div>
+              <h2>{{ answer.question }}</h2>
+            </div>
+          </div>
+
+          <div class="answer-controls" role="group" [attr.aria-label]="answer.question">
+            <button
+              type="button"
+              [class.selected]="isSelected(answer, 'pass')"
+              [disabled]="inspection.status === InspectionStatus.Submitted || saving"
+              (click)="setResult(answer, 'pass')">
+              ✓ Pass
+            </button>
+            <button
+              type="button"
+              class="fail"
+              [class.selected]="isSelected(answer, 'fail')"
+              [disabled]="inspection.status === InspectionStatus.Submitted || saving"
+              (click)="setResult(answer, 'fail')">
+              ! Fail
+            </button>
+            <button
+              type="button"
+              [class.selected]="isSelected(answer, 'na')"
+              [disabled]="inspection.status === InspectionStatus.Submitted || saving"
+              (click)="setResult(answer, 'na')">
+              N/A
+            </button>
+          </div>
+
+          <label class="note-field" *ngIf="answer.passed === false">
+            <span>Failure note <b aria-hidden="true">*</b></span>
+            <textarea
+              rows="3"
+              [(ngModel)]="answer.note"
+              [disabled]="inspection.status === InspectionStatus.Submitted || saving"
+              placeholder="Describe what was observed and any immediate action taken.">
+            </textarea>
+          </label>
+
+          <a
+            *ngIf="answer.correctiveActionId"
+            class="action-link"
+            [routerLink]="['/actions', answer.correctiveActionId]">
+            View generated corrective action →
+          </a>
+        </article>
+      </section>
+
+      <aside class="side-panel">
+        <div class="panel progress-panel">
+          <h2>Inspection progress</h2>
+          <div class="progress-track">
+            <span [style.width.%]="completedCount() / inspection.answers.length * 100"></span>
+          </div>
+          <p>{{ completedCount() }} / {{ inspection.answers.length }} complete</p>
+          <div *ngIf="actionError" class="inline-error" role="alert">{{ actionError }}</div>
+          <div
+            *ngIf="inspection.status === InspectionStatus.Draft"
+            class="sticky-actions">
+            <button class="button secondary" type="button" [disabled]="saving" (click)="saveDraft()">
+              Save draft
+            </button>
+            <button class="button primary" type="button" [disabled]="saving" (click)="saveDraft(true)">
+              {{ saving ? 'Saving...' : 'Submit inspection' }}
+            </button>
+          </div>
+          <p class="submitted-message" *ngIf="inspection.status === InspectionStatus.Submitted">
+            Failed items have created corrective actions. The checklist is now immutable.
+          </p>
+        </div>
+
+        <div class="panel">
+          <h2>Audit timeline</h2>
+          <ol class="audit-list">
+            <li *ngFor="let event of auditEvents">
+              <span class="audit-dot"></span>
+              <div>
+                <strong>{{ event.action }}</strong>
+                <small>{{ formatDate(event.occurredAt) }}</small>
+                <p *ngIf="auditSummary(event)">{{ auditSummary(event) }}</p>
+              </div>
+            </li>
+          </ol>
+          <p *ngIf="auditEvents.length === 0" class="muted">No activity recorded yet.</p>
+        </div>
+      </aside>
+    </div>
+  </ng-container>
+</div>

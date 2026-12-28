@@ -1,0 +1,92 @@
+<div class="page">
+  <section class="page-heading">
+    <div>
+      <p class="eyebrow">Inspection workspace</p>
+      <h1>Safety inspections</h1>
+      <p>Complete checklists, capture findings, and link failed items to corrective actions.</p>
+    </div>
+    <button class="button primary" type="button" (click)="showStart = !showStart">
+      {{ showStart ? 'Close' : 'New inspection' }}
+    </button>
+  </section>
+
+  <section *ngIf="showStart" class="start-panel">
+    <div>
+      <label>
+        Store
+        <select [ngModel]="selectedStoreId" (ngModelChange)="changeStore($event)">
+          <option *ngFor="let store of stores" [value]="store.id">{{ store.name }}</option>
+        </select>
+      </label>
+      <label>
+        Checklist
+        <select [(ngModel)]="selectedTemplateId">
+          <ng-container *ngFor="let template of templates">
+            <option
+              *ngFor="let version of template.versions"
+              [value]="version.id"
+              [hidden]="version.status !== 1">
+              {{ template.name }} · v{{ version.version }}
+            </option>
+          </ng-container>
+        </select>
+      </label>
+    </div>
+    <button class="button primary" type="button" [disabled]="starting" (click)="startInspection()">
+      {{ starting ? 'Starting...' : 'Start mobile checklist' }}
+    </button>
+  </section>
+
+  <div *ngIf="error" class="state-card error" role="alert">
+    <p>{{ error }}</p>
+    <button class="button secondary" type="button" (click)="loadInspections()">Retry</button>
+  </div>
+  <div *ngIf="loading" class="state-card" role="status">Loading inspections...</div>
+
+  <section *ngIf="!loading && !error" class="panel">
+    <div class="list-toolbar">
+      <label>
+        Store
+        <select [ngModel]="selectedStoreId" (ngModelChange)="changeStore($event)">
+          <option *ngFor="let store of stores" [value]="store.id">{{ store.name }}</option>
+        </select>
+      </label>
+      <label>
+        Status
+        <select [(ngModel)]="statusFilter">
+          <option value="all">All statuses</option>
+          <option [value]="InspectionStatus.Draft">Draft</option>
+          <option [value]="InspectionStatus.Submitted">Submitted</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="inspection-list" *ngIf="visibleInspections().length; else empty">
+      <a
+        *ngFor="let inspection of visibleInspections()"
+        class="inspection-row"
+        [routerLink]="['/inspections', inspection.id]">
+        <span class="inspection-number">{{ inspection.answers.length }}</span>
+        <span class="inspection-copy">
+          <strong>Service Bay Safety Walk</strong>
+          <small>
+            {{ inspection.createdByDisplayName }} ·
+            {{ formatDate(inspection.submittedAt || inspection.startedAt) }}
+          </small>
+        </span>
+        <span class="failure-count" [class.none]="failedCount(inspection) === 0">
+          {{ failedCount(inspection) }} failed
+        </span>
+        <span class="status-pill" [class.submitted]="inspection.status === InspectionStatus.Submitted">
+          {{ statusLabel(inspection.status) }}
+        </span>
+      </a>
+    </div>
+    <ng-template #empty>
+      <div class="empty-state">
+        <h2>No inspections found</h2>
+        <p>Start a checklist for the selected store.</p>
+      </div>
+    </ng-template>
+  </section>
+</div>

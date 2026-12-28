@@ -1,0 +1,71 @@
+<div class="page">
+  <section class="page-heading">
+    <div>
+      <p class="eyebrow">Remediation queue</p>
+      <h1>Corrective actions</h1>
+      <p>Assign, fix, and independently verify every failed inspection item.</p>
+    </div>
+  </section>
+
+  <section class="filters">
+    <label>
+      Store
+      <select [ngModel]="selectedStoreId" (ngModelChange)="changeStore($event)">
+        <option *ngFor="let store of stores" [value]="store.id">{{ store.name }}</option>
+      </select>
+    </label>
+    <label>
+      Status
+      <select [(ngModel)]="selectedStatus" (ngModelChange)="loadActions()">
+        <option value="open">Open and fixed</option>
+        <option [value]="CorrectiveActionStatus.Open">Open</option>
+        <option [value]="CorrectiveActionStatus.Fixed">Fixed</option>
+        <option [value]="CorrectiveActionStatus.Verified">Verified</option>
+        <option value="all">All statuses</option>
+      </select>
+    </label>
+    <label>
+      Severity
+      <select [(ngModel)]="selectedSeverity" (ngModelChange)="loadActions()">
+        <option value="all">All severities</option>
+        <option [value]="Severity.High">High</option>
+        <option [value]="Severity.Medium">Medium</option>
+        <option [value]="Severity.Low">Low</option>
+      </select>
+    </label>
+    <label class="checkbox-label">
+      <input type="checkbox" [(ngModel)]="overdueOnly" (ngModelChange)="loadActions()">
+      Overdue only
+    </label>
+  </section>
+
+  <div *ngIf="loading" class="state-card" role="status">Loading corrective actions...</div>
+  <div *ngIf="error" class="state-card error" role="alert">
+    <p>{{ error }}</p>
+    <button class="button secondary" type="button" (click)="loadActions()">Retry</button>
+  </div>
+
+  <section *ngIf="!loading && !error" class="action-list">
+    <a *ngFor="let action of actions" class="action-card" [routerLink]="['/actions', action.id]">
+      <div class="card-topline">
+        <span class="severity-badge" [class]="'severity-' + severityLabel(action.severity).toLowerCase()">
+          {{ severityLabel(action.severity) }}
+        </span>
+        <span class="status-pill" [class]="'status-' + statusLabel(action.status).toLowerCase()">
+          {{ statusLabel(action.status) }}
+        </span>
+      </div>
+      <h2>{{ action.question }}</h2>
+      <p class="failure-note">{{ action.failureNote }}</p>
+      <div class="card-details">
+        <span><small>Owner</small><strong>{{ action.assignedToDisplayName || 'Unassigned' }}</strong></span>
+        <span [class.overdue]="isOverdue(action)"><small>Due date</small><strong>{{ formatDate(action.dueDate) }}</strong></span>
+        <span><small>Action</small><strong>{{ action.id.replace('action-', '#') }}</strong></span>
+      </div>
+    </a>
+    <div *ngIf="actions.length === 0" class="state-card">
+      <h2>No actions match these filters</h2>
+      <p>Choose another store or broaden the status/severity filters.</p>
+    </div>
+  </section>
+</div>

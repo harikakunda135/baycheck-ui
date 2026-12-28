@@ -1,0 +1,21 @@
+.page { display: grid; gap: 1rem; }
+.page-heading h1 { margin: .2rem 0; color: #14324a; }
+.page-heading p { margin: 0; color: #64748b; }
+.eyebrow { color: #b86c00; font-size: .75rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+.template-card, .state-card { border: 1px solid #dbe3ea; border-radius: 1rem; background: #fff; padding: 1.25rem; }
+.template-card > header, .version-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.template-card h2, .version h3 { margin: 0; }
+.template-card header p { margin: .3rem 0 0; color: #64748b; }
+.active-pill, .status-pill { padding: .3rem .6rem; border-radius: 999px; background: #dcfce7; color: #166534; font-size: .72rem; font-weight: 800; }
+.version { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid #e2e8f0; }
+.item-list { display: grid; gap: 0; margin: 1rem 0 0; padding: 0; list-style: none; }
+.item-list li { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: .8rem; padding: .8rem 0; border-top: 1px solid #e2e8f0; }
+.order { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: .6rem; background: #e8f1f7; color: #14324a; font-weight: 800; }
+.item-list div { display: grid; gap: .2rem; }
+.item-list small { color: #64748b; }
+.severity-badge { padding: .3rem .55rem; border-radius: 999px; font-size: .7rem; font-weight: 800; }
+.severity-high { background: #fee2e2; color: #b91c1c; }
+.severity-medium { background: #fef3c7; color: #92400e; }
+.severity-low { background: #e0f2fe; color: #075985; }
+.state-card { text-align: center; color: #64748b; }
+.state-card.error { color: #b91c1c; }

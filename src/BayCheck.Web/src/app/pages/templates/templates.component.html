@@ -1,0 +1,43 @@
+<div class="page">
+  <section class="page-heading">
+    <div>
+      <p class="eyebrow">Administration</p>
+      <h1>Inspection templates</h1>
+      <p>Published versions remain immutable after they are used by an inspection.</p>
+    </div>
+  </section>
+
+  <div *ngIf="loading" class="state-card" role="status">Loading templates...</div>
+  <div *ngIf="error" class="state-card error" role="alert">{{ error }}</div>
+
+  <section *ngFor="let template of templates" class="template-card">
+    <header>
+      <div>
+        <h2>{{ template.name }}</h2>
+        <p>{{ template.description }}</p>
+      </div>
+      <span class="active-pill">Active</span>
+    </header>
+
+    <article *ngFor="let version of template.versions" class="version">
+      <div class="version-heading">
+        <h3>Version {{ version.version }}</h3>
+        <span class="status-pill">{{ statusLabel(version.status) }}</span>
+      </div>
+      <ol class="item-list">
+        <li *ngFor="let item of version.items">
+          <span class="order">{{ item.displayOrder }}</span>
+          <div>
+            <strong>{{ item.question }}</strong>
+            <small>{{ item.instructions || 'No additional instructions' }}</small>
+          </div>
+          <span
+            class="severity-badge"
+            [class]="'severity-' + severityLabel(item.defaultSeverity).toLowerCase()">
+            {{ severityLabel(item.defaultSeverity) }}
+          </span>
+        </li>
+      </ol>
+    </article>
+  </section>
+</div>

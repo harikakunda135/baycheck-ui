@@ -1,0 +1,76 @@
+<div class="app-shell" [class.authenticated]="authService.isAuthenticated()">
+  <aside class="sidebar" *ngIf="authService.isAuthenticated()">
+    <a class="brand" routerLink="/">
+      <span class="brand-mark"><app-icon name="sparkle"></app-icon></span>
+      <span>BayCheck</span>
+    </a>
+
+    <nav class="primary-nav" aria-label="Primary navigation">
+      <p class="nav-label">Safety workspace</p>
+      <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
+        <app-icon name="grid"></app-icon><span>Overview</span>
+      </a>
+      <a routerLink="/inspections" routerLinkActive="active">
+        <app-icon name="file"></app-icon><span>Inspections</span>
+      </a>
+      <a routerLink="/actions" routerLinkActive="active">
+        <app-icon name="check"></app-icon><span>Corrective actions</span>
+      </a>
+      <a *ngIf="roleService.isAdmin()" routerLink="/templates" routerLinkActive="active">
+        <app-icon name="template"></app-icon><span>Templates</span>
+      </a>
+    </nav>
+
+    <div class="sidebar-help">
+      <span class="help-icon"><app-icon name="sparkle"></app-icon></span>
+      <strong>Portfolio demo</strong>
+      <p>Inspect a bay, assign the fix, and prove closure with an auditable workflow.</p>
+    </div>
+
+    <button class="sidebar-user" (click)="logout()" type="button">
+      <span class="avatar">{{ authService.displayName().charAt(0) || 'U' }}</span>
+      <span class="user-copy">
+        <strong>{{ authService.displayName() }}</strong>
+        <small>{{ roleService.roles()[0] || 'Workspace member' }}</small>
+      </span>
+      <app-icon name="logout"></app-icon>
+    </button>
+  </aside>
+
+  <div class="workspace">
+    <header class="topbar" [class.public]="!authService.isAuthenticated()">
+      <a *ngIf="!authService.isAuthenticated()" class="brand public-brand" routerLink="/">
+        <span class="brand-mark"><app-icon name="sparkle"></app-icon></span>
+        <span>BayCheck</span>
+      </a>
+      <div class="topbar-title" *ngIf="authService.isAuthenticated()">
+        <span class="mobile-brand">BayCheck</span>
+        <span class="workspace-name">Service bay safety</span>
+      </div>
+      <div class="topbar-actions">
+        <button *ngIf="!authService.isAuthenticated()" class="button ghost" (click)="enterDemo()">
+          Explore demo
+        </button>
+        <button *ngIf="!authService.isAuthenticated()" class="button primary" (click)="login()">
+          Sign in with Microsoft
+        </button>
+        <button
+          *ngIf="authService.isAuthenticated()"
+          class="button primary compact"
+          routerLink="/inspections"
+          [queryParams]="{ start: 'true' }">
+          <app-icon name="plus"></app-icon> New inspection
+        </button>
+      </div>
+    </header>
+
+    <div *ngIf="authService.isDemoMode()" class="demo-banner">
+      <span>Fictional demo</span>
+      Data stays in memory, resets on reload, and does not call the live API.
+    </div>
+
+    <main class="main-content">
+      <router-outlet></router-outlet>
+    </main>
+  </div>
+</div>

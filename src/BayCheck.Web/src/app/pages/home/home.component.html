@@ -1,0 +1,109 @@
+<app-landing
+  *ngIf="!authService.isAuthenticated(); else dashboard"
+  (demoRequested)="enterDemo()"
+  (loginRequested)="login()">
+</app-landing>
+
+<ng-template #dashboard>
+  <div class="dashboard">
+    <section class="page-heading">
+      <div>
+        <p class="eyebrow">Service bay safety</p>
+        <h1>Find it. Fix it. Prove it.</h1>
+        <p>Keep every failed inspection item moving toward verified closure.</p>
+      </div>
+      <label class="store-picker">
+        <span>Current store</span>
+        <select
+          [value]="selectedStoreId"
+          (change)="selectStore($any($event.target).value)"
+          aria-label="Current store">
+          <option *ngFor="let store of stores" [value]="store.id">{{ store.name }}</option>
+        </select>
+      </label>
+    </section>
+
+    <div *ngIf="loading" class="state-card" role="status">Loading safety overview...</div>
+    <div *ngIf="error" class="state-card error" role="alert">
+      <p>{{ error }}</p>
+      <button class="button secondary" type="button" (click)="loadDashboard()">Retry</button>
+    </div>
+
+    <ng-container *ngIf="!loading && !error && summary">
+      <section class="metric-grid" aria-label="Store safety summary">
+        <article class="metric-card">
+          <span>Open actions</span>
+          <strong>{{ summary.openActions }}</strong>
+          <small>Waiting for resolution</small>
+        </article>
+        <article class="metric-card danger">
+          <span>High severity</span>
+          <strong>{{ summary.highSeverityActions }}</strong>
+          <small>Prioritize first</small>
+        </article>
+        <article class="metric-card warning">
+          <span>Overdue</span>
+          <strong>{{ summary.overdueActions }}</strong>
+          <small>Past the due date</small>
+        </article>
+        <article class="metric-card success">
+          <span>Inspections</span>
+          <strong>{{ summary.submittedInspections }}</strong>
+          <small>Submitted at this store</small>
+        </article>
+      </section>
+
+      <section class="dashboard-grid">
+        <article class="panel">
+          <div class="panel-heading">
+            <div>
+              <h2>Overdue corrective actions</h2>
+              <p>Items requiring immediate follow-up.</p>
+            </div>
+            <a routerLink="/actions">View all actions <app-icon name="arrow"></app-icon></a>
+          </div>
+          <div class="action-list" *ngIf="overdueActions.length; else noOverdue">
+            <a
+              *ngFor="let action of overdueActions"
+              class="action-row"
+              [routerLink]="['/actions', action.id]">
+              <span class="severity-badge" [class]="'severity-' + severityLabel(action.severity).toLowerCase()">
+                {{ severityLabel(action.severity) }}
+              </span>
+              <span class="action-copy">
+                <strong>{{ action.question }}</strong>
+                <small>{{ action.assignedToDisplayName || 'Unassigned' }}</small>
+              </span>
+              <span class="due-date">Due {{ formatDate(action.dueDate) }}</span>
+              <app-icon name="arrow"></app-icon>
+            </a>
+          </div>
+          <ng-template #noOverdue>
+            <div class="empty-state">
+              <app-icon name="check"></app-icon>
+              <h3>No overdue actions</h3>
+              <p>This store is current on corrective-action due dates.</p>
+            </div>
+          </ng-template>
+        </article>
+
+        <aside class="panel demo-flow">
+          <p class="eyebrow">Demo workflow</p>
+          <h2>Follow one failure to verified closure</h2>
+          <ol>
+            <li><span>1</span>Complete a service-bay checklist.</li>
+            <li><span>2</span>Capture a failed item and note.</li>
+            <li><span>3</span>Assign and complete the action.</li>
+            <li><span>4</span>Verify the fix independently.</li>
+          </ol>
+          <a
+            class="button primary full-width"
+            routerLink="/inspections"
+            [queryParams]="{ start: 'true' }">
+            Start an inspection <app-icon name="arrow"></app-icon>
+          </a>
+        </aside>
+      </section>
+    </ng-container>
+  </div>
+</ng-template>

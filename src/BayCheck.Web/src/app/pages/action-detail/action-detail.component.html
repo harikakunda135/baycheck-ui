@@ -1,0 +1,111 @@
+<div class="page">
+  <a class="back-link" routerLink="/actions">← Back to corrective actions</a>
+  <div *ngIf="loading" class="state-card" role="status">Loading corrective action...</div>
+  <div *ngIf="error" class="state-card error" role="alert">{{ error }}</div>
+
+  <ng-container *ngIf="action && !loading">
+    <section class="page-heading">
+      <div>
+        <p class="eyebrow">Corrective action {{ action.id.replace('action-', '#') }}</p>
+        <h1>{{ action.question }}</h1>
+        <p>Created from a failed service-bay inspection item.</p>
+      </div>
+      <span class="status-pill" [class]="'status-' + statusLabel(action.status).toLowerCase()">
+        {{ statusLabel(action.status) }}
+      </span>
+    </section>
+
+    <div class="detail-layout">
+      <section class="main-column">
+        <article class="panel finding">
+          <span class="section-label">Original finding</span>
+          <p>{{ action.failureNote || 'No failure note was supplied.' }}</p>
+          <div class="facts">
+            <span><small>Severity</small><strong>{{ severityLabel(action.severity) }}</strong></span>
+            <span><small>Owner</small><strong>{{ action.assignedToDisplayName || 'Unassigned' }}</strong></span>
+            <span><small>Due date</small><strong>{{ formatDate(action.dueDate) }}</strong></span>
+          </div>
+          <a [routerLink]="['/inspections', action.inspectionId]">View source inspection →</a>
+        </article>
+
+        <article *ngIf="action.status !== CorrectiveActionStatus.Open" class="panel fix-panel">
+          <span class="section-label">Fix evidence</span>
+          <p>{{ action.fixNotes || 'No fix notes supplied.' }}</p>
+          <small *ngIf="action.fixedAt">Submitted {{ formatDate(action.fixedAt) }}</small>
+        </article>
+
+        <article *ngIf="action.rejectionReason" class="panel rejection">
+          <span class="section-label">Verification rejected</span>
+          <p>{{ action.rejectionReason }}</p>
+        </article>
+
+        <article *ngIf="roleService.isManager() && action.status !== CorrectiveActionStatus.Verified" class="panel">
+          <span class="section-label">Manager assignment</span>
+          <div class="form-grid">
+            <label>
+              Due date
+              <input type="date" [(ngModel)]="assignmentDueDate">
+            </label>
+            <label>
+              Severity
+              <select [(ngModel)]="assignmentSeverity">
+                <option [value]="Severity.High">High</option>
+                <option [value]="Severity.Medium">Medium</option>
+                <option [value]="Severity.Low">Low</option>
+              </select>
+            </label>
+          </div>
+          <button class="button secondary" type="button" [disabled]="working" (click)="assign()">
+            Assign to current demo user
+          </button>
+        </article>
+
+        <article *ngIf="canFix()" class="panel">
+          <span class="section-label">Submit the fix</span>
+          <label>
+            Completion notes
+            <textarea
+              rows="4"
+              [(ngModel)]="fixNotes"
+              placeholder="Explain what changed and what evidence supports closure.">
+            </textarea>
+          </label>
+          <button class="button primary" type="button" [disabled]="working" (click)="fix()">
+            {{ working ? 'Saving...' : 'Mark fixed' }}
+          </button>
+        </article>
+
+        <article
+          *ngIf="roleService.isManager() && action.status === CorrectiveActionStatus.Fixed"
+          class="panel review-panel">
+          <span class="section-label">Independent verification</span>
+          <p>Confirm the repair addresses the original failure. The person who fixed it cannot verify it.</p>
+          <label>
+            Rejection reason (required only when rejecting)
+            <textarea rows="3" [(ngModel)]="rejectionReason"></textarea>
+          </label>
+          <div class="action-buttons">
+            <button class="button danger" type="button" [disabled]="working" (click)="reject()">Reject fix</button>
+            <button class="button primary" type="button" [disabled]="working" (click)="verify()">Verify closure</button>
+          </div>
+        </article>
+
+        <div *ngIf="actionError" class="inline-error" role="alert">{{ actionError }}</div>
+      </section>
+
+      <aside class="panel timeline">
+        <span class="section-label">Audit timeline</span>
+        <ol>
+          <li *ngFor="let event of auditEvents">
+            <span class="audit-dot"></span>
+            <div>
+              <strong>{{ event.action }}</strong>
+              <small>{{ formatDate(event.occurredAt) }}</small>
+              <p *ngIf="auditSummary(event)">{{ auditSummary(event) }}</p>
+            </div>
+          </li>
+        </ol>
+      </aside>
+    </div>
+  </ng-container>
+</div>

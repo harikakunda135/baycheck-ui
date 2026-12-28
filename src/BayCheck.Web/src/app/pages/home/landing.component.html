@@ -1,0 +1,57 @@
+<div class="landing">
+  <section class="hero">
+    <div class="hero-copy">
+      <span class="eyebrow">Safety inspections for service bays</span>
+      <h1>Find the risk.<br><span>Close the loop.</span></h1>
+      <p>
+        BayCheck turns a failed checklist item into an owned corrective action,
+        then preserves the evidence that proves the fix was verified.
+      </p>
+      <div class="hero-actions">
+        <button class="button primary large" (click)="demoRequested.emit()">
+          Explore the live demo <app-icon name="arrow"></app-icon>
+        </button>
+        <button class="button ghost large" (click)="loginRequested.emit()">
+          Sign in with Microsoft
+        </button>
+      </div>
+      <div class="trust-row">
+        <span><app-icon name="check"></app-icon> Store-level access</span>
+        <span><app-icon name="check"></app-icon> Immutable audit trail</span>
+        <span><app-icon name="check"></app-icon> Entra ID secured</span>
+      </div>
+    </div>
+
+    <div class="product-preview" aria-label="BayCheck inspection preview">
+      <div class="preview-window">
+        <div class="window-bar"><i></i><i></i><i></i><span>Service Bay Safety Walk</span></div>
+        <div class="preview-body">
+          <div class="preview-heading">
+            <div><small>NORTH BAY SERVICE</small><h3>6 items checked</h3></div>
+            <span class="mini-status">1 action created</span>
+          </div>
+          <div class="checklist-preview">
+            <div><span class="pass">✓</span><strong>Fire extinguisher tag current</strong></div>
+            <div class="failed"><span>!</span><strong>Eyewash station is obstructed</strong></div>
+            <div><span class="pass">✓</span><strong>Vehicle lift inspection current</strong></div>
+          </div>
+          <div class="action-preview">
+            <span class="feature-icon"><app-icon name="clock"></app-icon></span>
+            <div><strong>Clear eyewash access</strong><small>High severity · Assigned to Jordan</small></div>
+            <b>Due tomorrow</b>
+          </div>
+          <div class="approval-float">
+            <span class="approval-icon"><app-icon name="check"></app-icon></span>
+            <div><strong>Fix verified</strong><small>by Casey Lee · independent review</small></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="feature-strip">
+    <div><span class="feature-icon"><app-icon name="file"></app-icon></span><h3>Inspection evidence</h3><p>Record clear pass/fail results and the context behind every failure.</p></div>
+    <div><span class="feature-icon"><app-icon name="clock"></app-icon></span><h3>Owned remediation</h3><p>Assign severity, owner, and due date without losing the original finding.</p></div>
+    <div><span class="feature-icon"><app-icon name="check"></app-icon></span><h3>Independent verification</h3><p>Separate the fixer from the verifier and retain the complete history.</p></div>
+  </section>
+</div>

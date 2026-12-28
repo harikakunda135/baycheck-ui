@@ -1,0 +1,125 @@
+.page,
+.start-panel {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.page-heading,
+.list-toolbar,
+.start-panel {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: 1rem;
+}
+
+.page-heading h1 {
+  margin: 0.2rem 0;
+  color: #14324a;
+}
+
+.page-heading p,
+.empty-state,
+.state-card {
+  color: #64748b;
+}
+
+.eyebrow {
+  color: #b86c00;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.start-panel,
+.panel,
+.state-card {
+  border: 1px solid #dbe3ea;
+  border-radius: 1rem;
+  background: #fff;
+  padding: 1.25rem;
+}
+
+.start-panel {
+  box-shadow: inset 0.3rem 0 #f5a623;
+}
+
+.start-panel > div {
+  display: flex;
+  gap: 1rem;
+  flex: 1;
+}
+
+label {
+  display: grid;
+  gap: 0.4rem;
+  min-width: 12rem;
+  color: #475569;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+select {
+  border: 1px solid #cbd5e1;
+  border-radius: 0.65rem;
+  background: #fff;
+  padding: 0.7rem;
+}
+
+.list-toolbar {
+  align-items: center;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.inspection-list {
+  display: grid;
+}
+
+.inspection-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem 0;
+  color: inherit;
+  text-decoration: none;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.inspection-row:last-child { border-bottom: 0; }
+.inspection-number {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.75rem;
+  background: #e8f1f7;
+  color: #14324a;
+  font-weight: 800;
+}
+
+.inspection-copy { display: grid; gap: 0.25rem; }
+.inspection-copy small { color: #64748b; }
+.failure-count { color: #b91c1c; font-weight: 700; }
+.failure-count.none { color: #15803d; }
+.status-pill {
+  padding: 0.35rem 0.65rem;
+  border-radius: 999px;
+  background: #e2e8f0;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+.status-pill.submitted { background: #dcfce7; color: #166534; }
+.state-card, .empty-state { text-align: center; padding: 2rem; }
+.state-card.error { color: #b91c1c; }
+
+@media (max-width: 650px) {
+  .page-heading,
+  .start-panel,
+  .start-panel > div,
+  .list-toolbar { align-items: stretch; flex-direction: column; }
+  .inspection-row { grid-template-columns: auto 1fr; }
+  .status-pill, .failure-count { justify-self: start; }
+}
