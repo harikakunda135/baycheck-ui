@@ -39,9 +39,26 @@
           <p>{{ action.rejectionReason }}</p>
         </article>
 
-        <article *ngIf="roleService.isManager() && action.status !== CorrectiveActionStatus.Verified" class="panel">
-          <span class="section-label">Manager assignment</span>
+        <article *ngIf="canManage && action.status !== CorrectiveActionStatus.Verified" class="panel">
+          <span class="section-label">Assignment</span>
+          <div *ngIf="membersLoading" role="status">Loading store members...</div>
+          <div *ngIf="membersError" class="inline-error" role="alert">
+            {{ membersError }}
+            <button type="button" class="button secondary" (click)="loadMembers(action.storeId)">Retry</button>
+          </div>
           <div class="form-grid">
+            <label>
+              Owner
+              <select [(ngModel)]="assignmentOwnerId" [disabled]="membersLoading || !!membersError">
+                <option value="">Unassigned</option>
+                <option
+                  *ngIf="ownerUnavailable()"
+                  [value]="assignmentOwnerId" disabled>Current owner is not an active store member</option>
+                <option *ngFor="let member of members" [value]="member.id">
+                  {{ member.displayName }} ({{ memberRoleLabel(member.role) }})
+                </option>
+              </select>
+            </label>
             <label>
               Due date
               <input type="date" [(ngModel)]="assignmentDueDate">
@@ -49,14 +66,14 @@
             <label>
               Severity
               <select [(ngModel)]="assignmentSeverity">
-                <option [value]="Severity.High">High</option>
-                <option [value]="Severity.Medium">Medium</option>
-                <option [value]="Severity.Low">Low</option>
+                <option [ngValue]="Severity.High">High</option>
+                <option [ngValue]="Severity.Medium">Medium</option>
+                <option [ngValue]="Severity.Low">Low</option>
               </select>
             </label>
           </div>
-          <button class="button secondary" type="button" [disabled]="working" (click)="assign()">
-            Assign to current demo user
+          <button class="button secondary" type="button" [disabled]="working || membersLoading || !!membersError" (click)="assign()">
+            Save assignment
           </button>
         </article>
 
@@ -76,17 +93,18 @@
         </article>
 
         <article
-          *ngIf="roleService.isManager() && action.status === CorrectiveActionStatus.Fixed"
+          *ngIf="canManage && action.status === CorrectiveActionStatus.Fixed"
           class="panel review-panel">
           <span class="section-label">Independent verification</span>
           <p>Confirm the repair addresses the original failure. The person who fixed it cannot verify it.</p>
+          <p *ngIf="action.fixedByUserId === currentUserId">Another manager must review your fix.</p>
           <label>
             Rejection reason (required only when rejecting)
             <textarea rows="3" [(ngModel)]="rejectionReason"></textarea>
           </label>
           <div class="action-buttons">
-            <button class="button danger" type="button" [disabled]="working" (click)="reject()">Reject fix</button>
-            <button class="button primary" type="button" [disabled]="working" (click)="verify()">Verify closure</button>
+            <button class="button danger" type="button" [disabled]="working || action.fixedByUserId === currentUserId" (click)="reject()">Reject fix</button>
+            <button class="button primary" type="button" [disabled]="working || action.fixedByUserId === currentUserId" (click)="verify()">Verify closure</button>
           </div>
         </article>
 

@@ -31,7 +31,7 @@
                   [class]="'severity-' + severityLabel(answer.severity).toLowerCase()">
                   {{ severityLabel(answer.severity) }}
                 </span>
-                <span>Pass/fail</span>
+                <span>{{ answer.responseType === ResponseType.PassFailNotApplicable ? 'Pass/fail/N/A' : 'Pass/fail' }}</span>
               </div>
               <h2>{{ answer.question }}</h2>
             </div>
@@ -54,6 +54,7 @@
               ! Fail
             </button>
             <button
+              *ngIf="answer.responseType === ResponseType.PassFailNotApplicable"
               type="button"
               [class.selected]="isSelected(answer, 'na')"
               [disabled]="inspection.status === InspectionStatus.Submitted || saving"

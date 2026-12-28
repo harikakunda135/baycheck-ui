@@ -9,6 +9,7 @@ import {
   InspectionAnswerResponse,
   InspectionResponse,
   InspectionStatus,
+  ResponseType,
   Severity
 } from '../../core/models';
 
@@ -28,6 +29,7 @@ export class InspectionDetailComponent implements OnInit {
   actionError: string | null = null;
   InspectionStatus = InspectionStatus;
   Severity = Severity;
+  ResponseType = ResponseType;
 
   constructor(
     private readonly route: ActivatedRoute,
@@ -62,6 +64,7 @@ export class InspectionDetailComponent implements OnInit {
   }
 
   setResult(answer: InspectionAnswerResponse, result: 'pass' | 'fail' | 'na'): void {
+    if (result === 'na' && answer.responseType !== ResponseType.PassFailNotApplicable) return;
     answer.notApplicable = result === 'na';
     answer.passed = result === 'na' ? null : result === 'pass';
   }
@@ -73,6 +76,11 @@ export class InspectionDetailComponent implements OnInit {
 
   saveDraft(submitAfterSave = false): void {
     if (!this.inspection || this.saving) return;
+    if (this.inspection.answers.some(answer =>
+      answer.notApplicable && answer.responseType !== ResponseType.PassFailNotApplicable)) {
+      this.actionError = 'Choose pass or fail for checklist items that do not allow N/A.';
+      return;
+    }
     const unanswered = this.inspection.answers.find(answer =>
       submitAfterSave && !answer.notApplicable && answer.passed === null);
     if (unanswered) {

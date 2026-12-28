@@ -5,10 +5,51 @@
       <h1>Inspection templates</h1>
       <p>Published versions remain immutable after they are used by an inspection.</p>
     </div>
+    <button class="button primary" type="button" (click)="startCreate()">
+      {{ showCreate ? 'Close' : 'Create template' }}
+    </button>
   </section>
 
+  <section *ngIf="showCreate" class="template-card create-form">
+    <h2>{{ editing ? 'Edit draft checklist' : 'New inspection template' }}</h2>
+    <p>Save a draft, then publish it before starting inspections.</p>
+    <label *ngIf="!editing || editing.canEditDetails">Name <input type="text" maxlength="200" [(ngModel)]="templateName"></label>
+    <label *ngIf="!editing || editing.canEditDetails">Description <textarea rows="2" maxlength="1000" [(ngModel)]="description"></textarea></label>
+    <div *ngFor="let item of items; let i = index" class="item-editor">
+      <h3>Checklist item {{ i + 1 }}</h3>
+      <label>Question <input type="text" maxlength="500" [(ngModel)]="item.question"></label>
+      <label>Instructions (optional) <input type="text" maxlength="2000" [(ngModel)]="item.instructions"></label>
+      <div class="form-row">
+        <label>Severity
+          <select [(ngModel)]="item.severity">
+            <option [ngValue]="Severity.Low">Low</option>
+            <option [ngValue]="Severity.Medium">Medium</option>
+            <option [ngValue]="Severity.High">High</option>
+          </select>
+        </label>
+        <label>Responses
+          <select [(ngModel)]="item.responseType">
+            <option [ngValue]="ResponseType.PassFail">Pass / Fail</option>
+            <option [ngValue]="ResponseType.PassFailNotApplicable">Pass / Fail / Not applicable</option>
+          </select>
+        </label>
+      </div>
+      <button *ngIf="items.length > 1" class="button secondary" type="button" (click)="removeItem(i)">Remove item</button>
+    </div>
+    <div class="form-actions">
+      <button class="button secondary" type="button" (click)="addItem()">Add item</button>
+      <button class="button primary" type="button" [disabled]="creating" (click)="create()">
+        {{ creating ? 'Saving...' : 'Save draft' }}
+      </button>
+    </div>
+  </section>
+  <div *ngIf="actionError" class="state-card error" role="alert">{{ actionError }}</div>
   <div *ngIf="loading" class="state-card" role="status">Loading templates...</div>
-  <div *ngIf="error" class="state-card error" role="alert">{{ error }}</div>
+  <div *ngIf="error" class="state-card error" role="alert">
+    {{ error }}
+    <button class="button secondary" type="button" (click)="load()">Retry</button>
+  </div>
+  <div *ngIf="!loading && !error && !templates.length" class="state-card">No templates yet. Create a draft to get started.</div>
 
   <section *ngFor="let template of templates" class="template-card">
     <header>
@@ -23,6 +64,22 @@
       <div class="version-heading">
         <h3>Version {{ version.version }}</h3>
         <span class="status-pill">{{ statusLabel(version.status) }}</span>
+        <button
+          *ngIf="version.status === TemplateVersionStatus.Draft"
+          class="button secondary"
+          type="button"
+          [disabled]="creating || !!publishingId"
+          (click)="editDraft(template, version)">
+          Edit draft
+        </button>
+        <button
+          *ngIf="version.status === TemplateVersionStatus.Draft"
+          class="button primary"
+          type="button"
+          [disabled]="!!publishingId || creating || !!editing"
+          (click)="publish(template, version)">
+          {{ publishingId === version.id ? 'Publishing...' : 'Publish' }}
+        </button>
       </div>
       <ol class="item-list">
         <li *ngFor="let item of version.items">

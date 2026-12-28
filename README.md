@@ -9,6 +9,7 @@ tracking corrective actions through independent verification.
 - Mobile-friendly pass/fail inspection checklist
 - Required failure notes and generated corrective-action links
 - Corrective-action assignment, fix, reject, and verify controls
+- Manager assignment to active store members and admin template creation/publishing
 - Immutable audit timelines
 - BayCheck Entra sign-in and role-aware navigation
 - In-memory fictional demo mode that never calls the live API

@@ -39,6 +39,12 @@ export interface StoreResponse {
   role: BayCheckRole | number;
 }
 
+export interface StoreMemberResponse {
+  id: string;
+  displayName: string;
+  role: BayCheckRole | number;
+}
+
 export interface CurrentUserResponse {
   id: string;
   displayName: string;
@@ -75,10 +81,34 @@ export interface TemplateResponse {
   versions: TemplateVersionResponse[];
 }
 
+export interface TemplateItemRequest {
+  displayOrder: number;
+  question: string;
+  instructions: string | null;
+  responseType: ResponseType | number;
+  defaultSeverity: Severity | number;
+  requiresFailureNote: boolean;
+  requiresFailureEvidence: boolean;
+}
+
+export interface CreateTemplateRequest {
+  name: string;
+  description: string | null;
+  items: TemplateItemRequest[];
+}
+
+export interface UpdateTemplateVersionRequest {
+  items: TemplateItemRequest[];
+  rowVersion: string;
+  name?: string;
+  description?: string | null;
+}
+
 export interface InspectionAnswerResponse {
   id: string;
   templateItemId: string;
   question: string;
+  responseType: ResponseType | number;
   severity: Severity | number;
   displayOrder: number;
   passed?: boolean | null;

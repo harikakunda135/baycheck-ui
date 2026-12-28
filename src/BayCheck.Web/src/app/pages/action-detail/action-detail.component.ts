@@ -7,9 +7,11 @@ import { BayCheckApiService } from '../../services/baycheck-api.service';
 import { RoleService } from '../../services/role.service';
 import {
   AuditEventResponse,
+  BayCheckRole,
   CorrectiveActionResponse,
   CorrectiveActionStatus,
-  Severity
+  Severity,
+  StoreMemberResponse
 } from '../../core/models';
 
 @Component({
@@ -23,6 +25,10 @@ export class ActionDetailComponent implements OnInit {
   action: CorrectiveActionResponse | null = null;
   auditEvents: AuditEventResponse[] = [];
   currentUserId: string | null = null;
+  members: StoreMemberResponse[] = [];
+  canManage = false;
+  membersLoading = false;
+  membersError: string | null = null;
   loading = true;
   working = false;
   error: string | null = null;
@@ -31,6 +37,7 @@ export class ActionDetailComponent implements OnInit {
   rejectionReason = '';
   assignmentDueDate = '';
   assignmentSeverity = Severity.Medium;
+  assignmentOwnerId = '';
   CorrectiveActionStatus = CorrectiveActionStatus;
   Severity = Severity;
 
@@ -48,6 +55,7 @@ export class ActionDetailComponent implements OnInit {
 
   load(id: string): void {
     this.loading = true;
+    this.error = null;
     forkJoin({
       action: this.api.getAction(id),
       audit: this.api.getActionAudit(id),
@@ -57,14 +65,37 @@ export class ActionDetailComponent implements OnInit {
         this.action = action;
         this.auditEvents = audit;
         this.currentUserId = me.id;
+        this.canManage = this.roleService.isManager()
+          && me.stores.some(store => store.id === action.storeId && store.role >= BayCheckRole.Manager);
         this.assignmentDueDate = action.dueDate;
         this.assignmentSeverity = action.severity as Severity;
+        this.assignmentOwnerId = action.assignedToUserId ?? '';
         this.loading = false;
+        if (this.canManage && action.status !== CorrectiveActionStatus.Verified) {
+          this.loadMembers(action.storeId);
+        }
         this.cdr.detectChanges();
       },
       error: error => {
         this.error = error.message || 'Could not load the corrective action.';
         this.loading = false;
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
+  loadMembers(storeId: string): void {
+    this.membersLoading = true;
+    this.membersError = null;
+    this.api.getStoreMembers(storeId).subscribe({
+      next: members => {
+        this.members = members;
+        this.membersLoading = false;
+        this.cdr.detectChanges();
+      },
+      error: error => {
+        this.membersError = error.message || 'Could not load store members.';
+        this.membersLoading = false;
         this.cdr.detectChanges();
       }
     });
@@ -78,11 +109,26 @@ export class ActionDetailComponent implements OnInit {
     );
   }
 
+  ownerUnavailable(): boolean {
+    return Boolean(this.assignmentOwnerId
+      && !this.membersLoading
+      && !this.membersError
+      && !this.members.some(member => member.id === this.assignmentOwnerId));
+  }
+
   assign(): void {
-    if (!this.action || this.working) return;
+    if (!this.action || !this.canManage || this.working || this.membersLoading || this.membersError) return;
+    if (!this.assignmentDueDate) {
+      this.actionError = 'Choose a due date.';
+      return;
+    }
+    if (this.assignmentOwnerId && !this.members.some(member => member.id === this.assignmentOwnerId)) {
+      this.actionError = 'Choose an active store member or leave the action unassigned.';
+      return;
+    }
     this.perform(this.api.assignAction(
       this.action.id,
-      this.currentUserId,
+      this.assignmentOwnerId || null,
       this.assignmentDueDate,
       this.assignmentSeverity
     ));
@@ -97,11 +143,12 @@ export class ActionDetailComponent implements OnInit {
   }
 
   verify(): void {
-    if (!this.action || this.working) return;
+    if (!this.action || !this.canManage || this.working || this.action.fixedByUserId === this.currentUserId) return;
     this.perform(this.api.verifyAction(this.action.id, this.action.rowVersion));
   }
 
   reject(): void {
+    if (!this.canManage || this.action?.fixedByUserId === this.currentUserId) return;
     if (!this.action || !this.rejectionReason.trim() || this.working) {
       if (!this.rejectionReason.trim()) this.actionError = 'Explain why the fix cannot be verified.';
       return;
@@ -119,6 +166,10 @@ export class ActionDetailComponent implements OnInit {
 
   severityLabel(severity: number): string {
     return Severity[severity] ?? 'Unknown';
+  }
+
+  memberRoleLabel(role: number): string {
+    return BayCheckRole[role] ?? 'Member';
   }
 
   formatDate(value: string): string {
@@ -152,12 +203,19 @@ export class ActionDetailComponent implements OnInit {
     request.subscribe({
       next: action => {
         this.action = action;
+        this.assignmentOwnerId = action.assignedToUserId ?? '';
+        this.assignmentDueDate = action.dueDate;
+        this.assignmentSeverity = action.severity as Severity;
         this.working = false;
         this.fixNotes = '';
         this.rejectionReason = '';
         this.api.getActionAudit(action.id).subscribe({
           next: audit => {
             this.auditEvents = audit;
+            this.cdr.detectChanges();
+          },
+          error: () => {
+            this.actionError = 'The action was saved, but its audit history could not be refreshed.';
             this.cdr.detectChanges();
           }
         });

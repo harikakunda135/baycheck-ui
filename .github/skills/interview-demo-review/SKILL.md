@@ -1,9 +1,9 @@
 ---
 name: interview-demo-review
-description: Reviews the FlowLedger demo for correctness, clean structure, interview explainability, and production-oriented polish without overengineering intentionally scoped features.
+description: Reviews the BayCheck Angular UI for inspection and corrective-action workflow correctness, accessibility, and interview readiness without overengineering the demo.
 ---
 
-# Interview Demo Code Review
+# BayCheck Interview Demo UI Code Review
 
 Review the work as a maintainer preparing the application for an interview demo.
 Optimize for a small, coherent codebase that is easy to understand and explain,
@@ -12,9 +12,10 @@ claims about production readiness.
 
 ## Review Context
 
-- This repository is the Angular UI for the FlowLedger/WorkLedger demo.
-- The adjacent `workledger-api` repository owns the live API, authorization,
-  persistence, tenant isolation, and workflow validation.
+- This repository is the Angular UI for BayCheck service-bay inspections and
+  corrective actions.
+- The adjacent `baycheck-api` repository owns the live API, authorization,
+  persistence, organization and store isolation, and workflow validation.
 - Demo mode is intentionally fictional and must remain isolated from live data
   and bearer-token authentication.
 - Prefer patterns that an interviewer can follow in one sitting over abstractions
@@ -53,17 +54,21 @@ claims about production readiness.
 - Demo mode must not call the live API or include live credentials/tokens.
 - Fictional data must be clearly identified in the UI.
 - Entering and leaving demo mode must not leave stale authenticated state.
-- A demo action should behave consistently across refresh, navigation, and
-  repeated clicks.
+- Demo data is in memory and resets on reload; navigation and repeated actions
+  must not misrepresent that behavior as persistent.
 - Mock responses must match the real API response shape.
 
 ### Correctness and Workflow Integrity
 
-- Submission and transition behavior must follow the valid state machine.
-- Approval-only controls must be hidden and still enforced by the API.
+- Inspection submission and corrective-action assignment, fix, verification,
+  and rejection must follow the supported workflows.
+- Manager and admin controls must reflect applicable roles and store membership;
+  the API remains responsible for enforcement and independent verification.
+- Template drafts and published versions must be displayed accurately, and
+  inspections must use published versions.
 - Optimistic-looking UI must not claim persistence before an API response.
 - Filters, counts, charts, and labels must be derived from the same source data.
-- Dates, hours, status labels, IDs, and empty values must display accurately.
+- Dates, severity, status labels, IDs, and empty values must display accurately.
 - Loading, failure, retry, empty, and partial-data states must be handled.
 
 ### Structure and Explainability
@@ -101,7 +106,8 @@ library, repository layer, design-system package, or enterprise framework.
 ### API and Security Boundaries
 
 - Browser configuration must contain only public configuration.
-- The API, not the UI alone, must enforce authorization and tenant boundaries.
+- The API, not the UI alone, must enforce authorization and organization and
+  store boundaries.
 - Do not require backend roles to be trusted merely because a control is hidden.
 - Error messages should be useful without exposing tokens, secrets, stack traces,
   or sensitive payloads.
@@ -112,29 +118,29 @@ library, repository layer, design-system package, or enterprise framework.
 
 Prefer focused tests that cover:
 
-- A demo workflow an interviewer is likely to run
-- State transitions or authorization-sensitive behavior
-- Parsing or validation of dynamic templates
+- A demo inspection and corrective-action workflow an interviewer is likely to run
+- State transitions, independent verification, or authorization-sensitive behavior
+- Checklist and template creation or validation
 - Error, empty, or malformed-data cases
 - A bug that the change introduces or fixes
 
 Run the smallest command that establishes correctness:
 
 ```powershell
-cd src\WorkLedger.Web
-npm test
+cd src\BayCheck.Web
+npm test -- --watch=false
 npm run build
 ```
 
 If the review includes backend behavior, inspect and test the adjacent
-`workledger-api` solution without changing that repository unless requested.
+`baycheck-api` solution without changing that repository unless requested.
 
 ## Severity Standard
 
 Report a finding only when it is:
 
-- **High:** breaks a core demo flow, compromises security/tenant boundaries,
-  risks real data, or can make an irreversible incorrect approval decision.
+- **High:** breaks a core demo flow, compromises security or isolation,
+  risks real data, or can cause an incorrect verification decision.
 - **Medium:** causes incorrect results or confusing behavior under a realistic
   edge case, including mobile, malformed data, or retry scenarios.
 - **Low:** materially weakens maintainability or interview explainability.

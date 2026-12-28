@@ -8,6 +8,7 @@ import {
   BayCheckRole,
   CorrectiveActionResponse,
   CorrectiveActionStatus,
+  CreateTemplateRequest,
   CurrentUserResponse,
   DashboardActionResponse,
   DashboardSummaryResponse,
@@ -17,7 +18,10 @@ import {
   ResponseType,
   Severity,
   StoreResponse,
+  StoreMemberResponse,
   TemplateResponse,
+  TemplateVersionResponse,
+  UpdateTemplateVersionRequest,
   TemplateVersionStatus
 } from '../core/models';
 import { bayCheckApiBaseUrl } from '../core/msal-config';
@@ -32,6 +36,16 @@ export class BayCheckApiService {
     { id: 'store-north', name: 'North Bay Service', code: 'NORTH', role: BayCheckRole.Admin },
     { id: 'store-downtown', name: 'Downtown Service', code: 'DOWNTOWN', role: BayCheckRole.Manager }
   ];
+  private readonly demoMembers: Record<string, StoreMemberResponse[]> = {
+    'store-north': [
+      { id: 'user-123', displayName: 'Jordan Davis', role: BayCheckRole.Admin },
+      { id: 'technician-2', displayName: 'Morgan Lee', role: BayCheckRole.Technician }
+    ],
+    'store-downtown': [
+      { id: 'user-123', displayName: 'Jordan Davis', role: BayCheckRole.Manager },
+      { id: 'tech-4', displayName: 'Taylor Morgan', role: BayCheckRole.Technician }
+    ]
+  };
   private demoTemplates: TemplateResponse[] = this.createDemoTemplates();
   private demoInspections: InspectionResponse[] = this.createDemoInspections();
   private demoActions: CorrectiveActionResponse[] = this.createDemoActions();
@@ -66,12 +80,125 @@ export class BayCheckApiService {
       .pipe(catchError(error => this.handleError(error)));
   }
 
+  getStoreMembers(storeId: string): Observable<StoreMemberResponse[]> {
+    if (this.authService.isDemoMode()) {
+      const members = this.demoMembers[storeId];
+      return members
+        ? of(structuredClone(members)).pipe(delay(200))
+        : this.demoNotFound('Store not found.');
+    }
+    return this.http.get<StoreMemberResponse[]>(`${this.apiBaseUrl}/api/stores/${storeId}/members`)
+      .pipe(catchError(error => this.handleError(error)));
+  }
+
   getTemplates(): Observable<TemplateResponse[]> {
     if (this.authService.isDemoMode()) {
-      return of(structuredClone(this.demoTemplates)).pipe(delay(250));
+      return of(structuredClone(this.demoTemplates.map(template => ({
+        ...template,
+        versions: template.versions.filter(version => version.status === TemplateVersionStatus.Published)
+      })))).pipe(delay(250));
     }
     return this.http.get<TemplateResponse[]>(`${this.apiBaseUrl}/api/templates`)
       .pipe(catchError(error => this.handleError(error)));
+  }
+
+  getTemplateVersions(templateId: string): Observable<TemplateVersionResponse[]> {
+    if (this.authService.isDemoMode()) {
+      const template = this.demoTemplates.find(item => item.id === templateId);
+      return template
+        ? of(structuredClone(template.versions)).pipe(delay(200))
+        : this.demoNotFound('Template not found.');
+    }
+    return this.http.get<TemplateVersionResponse[]>(`${this.apiBaseUrl}/api/templates/${templateId}/versions`)
+      .pipe(catchError(error => this.handleError(error)));
+  }
+
+  createTemplate(request: CreateTemplateRequest): Observable<TemplateResponse> {
+    if (this.authService.isDemoMode()) {
+      if (this.demoTemplates.some(template => template.name.toLowerCase() === request.name.toLowerCase())) {
+        return throwError(() => ({ status: 409, message: 'A template with this name already exists.' }));
+      }
+      const template: TemplateResponse = {
+        id: crypto.randomUUID(),
+        name: request.name,
+        description: request.description,
+        isActive: true,
+        versions: [{
+          id: crypto.randomUUID(),
+          version: 1,
+          status: TemplateVersionStatus.Draft,
+          publishedAt: null,
+          rowVersion: crypto.randomUUID(),
+          items: request.items.map(item => ({ ...item, id: crypto.randomUUID() }))
+        }]
+      };
+      this.demoTemplates.push(template);
+      return of(structuredClone(template)).pipe(delay(250));
+    }
+    return this.http.post<TemplateResponse>(`${this.apiBaseUrl}/api/templates`, request)
+      .pipe(catchError(error => this.handleError(error)));
+  }
+
+  updateTemplateDraft(templateId: string, versionId: string, request: UpdateTemplateVersionRequest): Observable<TemplateVersionResponse> {
+    if (this.authService.isDemoMode()) {
+      const template = this.demoTemplates.find(item => item.id === templateId);
+      const version = template?.versions.find(item => item.id === versionId);
+      if (!template || !version) return this.demoNotFound('Template version not found.');
+      if (version.status !== TemplateVersionStatus.Draft || version.rowVersion !== request.rowVersion) {
+        return throwError(() => ({ status: 409, message: 'The template version changed or is not a draft.' }));
+      }
+      if (!request.items.length
+        || new Set(request.items.map(item => item.displayOrder)).size !== request.items.length
+        || request.items.some(item => item.displayOrder <= 0 || !item.question.trim()
+          || item.question.trim().length > 500 || (item.instructions?.trim().length ?? 0) > 2000
+          || ![ResponseType.PassFail, ResponseType.PassFailNotApplicable].includes(item.responseType)
+          || ![Severity.Low, Severity.Medium, Severity.High].includes(item.defaultSeverity))
+        || (request.name !== undefined && (!request.name.trim() || request.name.trim().length > 200
+          || (request.description?.trim().length ?? 0) > 1000))) {
+        return throwError(() => ({ status: 400, message: 'Enter valid template details and checklist items.' }));
+      }
+      if (request.name !== undefined) {
+        if (template.versions.length !== 1) {
+          return throwError(() => ({ status: 409, message: 'Template details cannot be changed after additional versions exist.' }));
+        }
+        if (this.demoTemplates.some(item => item.id !== templateId && item.name.toLowerCase() === request.name?.trim().toLowerCase())) {
+          return throwError(() => ({ status: 409, message: 'A template with this name already exists.' }));
+        }
+        template.name = request.name.trim();
+        template.description = request.description?.trim() || null;
+      }
+      version.items = request.items.map(item => ({
+        ...item,
+        id: version.items.find(existing => existing.displayOrder === item.displayOrder)?.id ?? crypto.randomUUID()
+      }));
+      version.rowVersion = crypto.randomUUID();
+      return of(structuredClone(version)).pipe(delay(250));
+    }
+    return this.http.put<TemplateVersionResponse>(
+      `${this.apiBaseUrl}/api/templates/${templateId}/versions/${versionId}`, request
+    ).pipe(catchError(error => this.handleError(error)));
+  }
+
+  publishTemplateVersion(templateId: string, versionId: string, rowVersion: string): Observable<TemplateVersionResponse> {
+    if (this.authService.isDemoMode()) {
+      const template = this.demoTemplates.find(item => item.id === templateId);
+      const version = template?.versions.find(item => item.id === versionId);
+      if (!template || !version) return this.demoNotFound('Template version not found.');
+      if (version.status !== TemplateVersionStatus.Draft || version.rowVersion !== rowVersion) {
+        return throwError(() => ({ status: 409, message: 'The template version changed or is not a draft.' }));
+      }
+      for (const previous of template.versions) {
+        if (previous.status === TemplateVersionStatus.Published) previous.status = TemplateVersionStatus.Retired;
+      }
+      version.status = TemplateVersionStatus.Published;
+      version.publishedAt = new Date().toISOString();
+      version.rowVersion = crypto.randomUUID();
+      return of(structuredClone(version)).pipe(delay(250));
+    }
+    return this.http.post<TemplateVersionResponse>(
+      `${this.apiBaseUrl}/api/templates/${templateId}/versions/${versionId}/publish`,
+      { rowVersion }
+    ).pipe(catchError(error => this.handleError(error)));
   }
 
   getInspections(storeId: string, status?: number): Observable<InspectionResponse[]> {
@@ -121,6 +248,7 @@ export class BayCheckApiService {
           id: `answer-${item.id}-${Date.now()}`,
           templateItemId: item.id,
           question: item.question,
+          responseType: item.responseType,
           severity: item.defaultSeverity,
           displayOrder: item.displayOrder,
           passed: null,
@@ -150,6 +278,11 @@ export class BayCheckApiService {
       if (!inspection) {
         return this.demoNotFound('Inspection not found.');
       }
+      if (answers.some(update => update.notApplicable
+        && inspection.answers.some(answer => answer.templateItemId === update.templateItemId
+          && answer.responseType !== ResponseType.PassFailNotApplicable))) {
+        return throwError(() => ({ status: 400, message: 'Not applicable is not allowed for this checklist item.' }));
+      }
       inspection.answers = inspection.answers.map(answer => {
         const update = answers.find(item => item.templateItemId === answer.templateItemId);
         return update ? {
@@ -173,6 +306,10 @@ export class BayCheckApiService {
       const inspection = this.demoInspections.find(item => item.id === id);
       if (!inspection) {
         return this.demoNotFound('Inspection not found.');
+      }
+      if (inspection.answers.some(answer =>
+        answer.notApplicable && answer.responseType !== ResponseType.PassFailNotApplicable)) {
+        return throwError(() => ({ status: 400, message: 'Not applicable is not allowed for this checklist item.' }));
       }
       if (inspection.answers.some(answer => !answer.notApplicable && answer.passed === null)) {
         return throwError(() => ({ status: 400, message: 'Answer every checklist item before submitting.' }));
@@ -274,8 +411,17 @@ export class BayCheckApiService {
     if (this.authService.isDemoMode()) {
       const action = this.findDemoAction(id);
       if (!action) return this.demoNotFound('Corrective action not found.');
+      if (action.status === CorrectiveActionStatus.Verified) {
+        return throwError(() => ({ status: 409, message: 'Verified actions cannot be reassigned.' }));
+      }
+      const owner = ownerUserId
+        ? this.demoMembers[action.storeId]?.find(member => member.id === ownerUserId)
+        : null;
+      if (ownerUserId && !owner) {
+        return throwError(() => ({ status: 400, message: 'Select a member of this store.' }));
+      }
       action.assignedToUserId = ownerUserId;
-      action.assignedToDisplayName = ownerUserId ? 'Jordan Davis' : null;
+      action.assignedToDisplayName = owner?.displayName ?? null;
       action.dueDate = dueDate;
       action.severity = severity;
       action.updatedAt = new Date().toISOString();
@@ -477,6 +623,7 @@ export class BayCheckApiService {
         id: `answer-1042-${index + 1}`,
         templateItemId: item.id,
         question: item.question,
+        responseType: item.responseType,
         severity: item.defaultSeverity,
         displayOrder: item.displayOrder,
         passed: index === 0 ? false : true,
@@ -496,6 +643,7 @@ export class BayCheckApiService {
         id: `answer-draft-${index + 1}`,
         templateItemId: item.id,
         question: item.question,
+        responseType: item.responseType,
         severity: item.defaultSeverity,
         displayOrder: item.displayOrder,
         passed: index < 2 ? true : null,
