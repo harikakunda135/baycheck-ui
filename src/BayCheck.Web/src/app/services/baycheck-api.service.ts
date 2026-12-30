@@ -279,12 +279,16 @@ export class BayCheckApiService {
 
   saveInspectionAnswers(
     id: string,
-    answers: InspectionAnswerRequest[]
+    answers: InspectionAnswerRequest[],
+    rowVersion: string
   ): Observable<InspectionResponse> {
     if (this.authService.isDemoMode()) {
       const inspection = this.demoInspections.find(item => item.id === id);
       if (!inspection) {
         return this.demoNotFound('Inspection not found.');
+      }
+      if (inspection.status !== InspectionStatus.Draft || inspection.rowVersion !== rowVersion) {
+        return throwError(() => ({ status: 409, message: 'The inspection changed. Reload before saving.' }));
       }
       if (answers.some(update => update.notApplicable
         && inspection.answers.some(answer => answer.templateItemId === update.templateItemId
@@ -305,7 +309,7 @@ export class BayCheckApiService {
     }
     return this.http.put<InspectionResponse>(
       `${this.apiBaseUrl}/api/inspections/${id}/answers`,
-      { answers }
+      { answers, rowVersion }
     ).pipe(catchError(error => this.handleError(error)));
   }
 
@@ -328,6 +332,9 @@ export class BayCheckApiService {
       }
       if (inspection.status === InspectionStatus.Submitted) {
         return of(structuredClone(inspection));
+      }
+      if (inspection.rowVersion !== rowVersion) {
+        return throwError(() => ({ status: 409, message: 'The inspection changed. Reload before submitting.' }));
       }
       inspection.status = InspectionStatus.Submitted;
       inspection.submittedAt = new Date().toISOString();

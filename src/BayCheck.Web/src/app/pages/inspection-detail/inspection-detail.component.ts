@@ -27,6 +27,7 @@ export class InspectionDetailComponent implements OnInit {
   saving = false;
   error: string | null = null;
   actionError: string | null = null;
+  hasConflict = false;
   InspectionStatus = InspectionStatus;
   Severity = Severity;
   ResponseType = ResponseType;
@@ -45,6 +46,8 @@ export class InspectionDetailComponent implements OnInit {
   load(id: string): void {
     this.loading = true;
     this.error = null;
+    this.actionError = null;
+    this.hasConflict = false;
     forkJoin({
       inspection: this.api.getInspection(id),
       audit: this.api.getInspectionAudit(id)
@@ -105,7 +108,8 @@ export class InspectionDetailComponent implements OnInit {
     }));
     this.saving = true;
     this.actionError = null;
-    const request = this.api.saveInspectionAnswers(this.inspection.id, answers);
+    this.hasConflict = false;
+    const request = this.api.saveInspectionAnswers(this.inspection.id, answers, this.inspection.rowVersion);
     request.pipe(
       switchMap(saved => submitAfterSave
         ? this.api.submitInspection(saved.id, saved.rowVersion)
@@ -124,6 +128,7 @@ export class InspectionDetailComponent implements OnInit {
       },
       error: error => {
         this.actionError = error.message || 'Could not save the inspection.';
+        this.hasConflict = error.status === 409;
         this.saving = false;
         this.cdr.detectChanges();
       }

@@ -35,7 +35,7 @@ describe('BayCheckApiService demo mode', () => {
       notApplicable: false,
       note: index === 0 ? 'Eyewash access is blocked.' : null
     }));
-    const saved = await firstValueFrom(service.saveInspectionAnswers(inspection.id, answers));
+    const saved = await firstValueFrom(service.saveInspectionAnswers(inspection.id, answers, inspection.rowVersion));
     const submitted = await firstValueFrom(
       service.submitInspection(saved.id, saved.rowVersion)
     );
@@ -83,6 +83,26 @@ describe('BayCheckApiService demo mode', () => {
       .rejects.toMatchObject({ status: 403 });
   });
 
+  it('rejects stale answer saves and submission in demo mode', async () => {
+    const auth = { isDemoMode: () => true, account: signal({ actorUserId: 'user-123' }) } as unknown as AuthService;
+    const service = new BayCheckApiService({} as HttpClient, auth);
+    const templates = await firstValueFrom(service.getTemplates());
+    const inspection = await firstValueFrom(service.createInspection('store-north', templates[0].versions[0].id));
+    const answers = inspection.answers.map(answer => ({
+      templateItemId: answer.templateItemId, passed: true, notApplicable: false, note: null
+    }));
+    const saved = await firstValueFrom(service.saveInspectionAnswers(inspection.id, answers, inspection.rowVersion));
+
+    await expect(firstValueFrom(service.saveInspectionAnswers(inspection.id, answers, inspection.rowVersion)))
+      .rejects.toMatchObject({ status: 409 });
+    await expect(firstValueFrom(service.submitInspection(inspection.id, inspection.rowVersion)))
+      .rejects.toMatchObject({ status: 409 });
+
+    const submitted = await firstValueFrom(service.submitInspection(inspection.id, saved.rowVersion));
+    await expect(firstValueFrom(service.saveInspectionAnswers(inspection.id, answers, submitted.rowVersion)))
+      .rejects.toMatchObject({ status: 409 });
+  });
+
   it('allows a failed checklist item without a note when the template says it is optional', async () => {
     const auth = { isDemoMode: () => true, account: signal({ actorUserId: 'user-123' }) } as unknown as AuthService;
     const service = new BayCheckApiService({} as HttpClient, auth);
@@ -107,7 +127,7 @@ describe('BayCheckApiService demo mode', () => {
       passed: false,
       notApplicable: false,
       note: null
-    }]));
+    }], inspection.rowVersion));
 
     const submitted = await firstValueFrom(service.submitInspection(saved.id, saved.rowVersion));
 
@@ -192,11 +212,11 @@ describe('BayCheckApiService demo mode', () => {
       .toEqual([ResponseType.PassFail, ResponseType.PassFailNotApplicable]);
     await expect(firstValueFrom(service.saveInspectionAnswers(inspection.id, [{
       templateItemId: inspection.answers[0].templateItemId, passed: null, notApplicable: true, note: null
-    }]))).rejects.toMatchObject({ status: 400 });
+    }], inspection.rowVersion))).rejects.toMatchObject({ status: 400 });
     const saved = await firstValueFrom(service.saveInspectionAnswers(inspection.id, [
       { templateItemId: inspection.answers[0].templateItemId, passed: true, notApplicable: false, note: null },
       { templateItemId: inspection.answers[1].templateItemId, passed: null, notApplicable: true, note: null }
-    ]));
+    ], inspection.rowVersion));
     const submitted = await firstValueFrom(service.submitInspection(saved.id, saved.rowVersion));
     expect(submitted.status).toBe(InspectionStatus.Submitted);
   });
@@ -274,6 +294,7 @@ describe('BayCheckApiService live administration', () => {
     }));
     await firstValueFrom(service.publishTemplateVersion('template-id', 'version-id', 'row-version'));
     await firstValueFrom(service.assignAction('action-id', 'user-id', '2027-01-01', Severity.High));
+    await firstValueFrom(service.saveInspectionAnswers('inspection-id', [], 'inspection-version'));
 
     expect(http.get).toHaveBeenCalledWith(`${bayCheckApiBaseUrl}/api/stores/store-id/members`);
     expect(http.get).toHaveBeenCalledWith(`${bayCheckApiBaseUrl}/api/templates/template-id/versions`);
@@ -289,6 +310,10 @@ describe('BayCheckApiService live administration', () => {
     expect(http.patch).toHaveBeenCalledWith(
       `${bayCheckApiBaseUrl}/api/actions/action-id/assignment`,
       { ownerUserId: 'user-id', dueDate: '2027-01-01', severity: Severity.High }
+    );
+    expect(http.put).toHaveBeenCalledWith(
+      `${bayCheckApiBaseUrl}/api/inspections/inspection-id/answers`,
+      { answers: [], rowVersion: 'inspection-version' }
     );
   });
 });

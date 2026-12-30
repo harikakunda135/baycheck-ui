@@ -94,6 +94,9 @@
           </div>
           <p>{{ completedCount() }} / {{ inspection.answers.length }} complete</p>
           <div *ngIf="actionError" class="inline-error" role="alert">{{ actionError }}</div>
+          <button *ngIf="hasConflict" class="button secondary" type="button" (click)="load(inspection.id)">
+            Reload inspection (discard unsaved changes)
+          </button>
           <div
             *ngIf="inspection.status === InspectionStatus.Draft"
             class="sticky-actions">
